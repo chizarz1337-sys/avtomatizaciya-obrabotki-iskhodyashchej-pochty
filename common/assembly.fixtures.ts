@@ -1,0 +1,154 @@
+import type {
+  ContainerSummary,
+  LookupError,
+  Placement,
+  PlacementError,
+  ShipmentCard,
+  ShipmentGroup,
+} from './assembly.ts';
+
+const batchId = 'demo-batch';
+const northContainerId = '2611270000010001';
+const southContainerId = '2611270000010002';
+
+export const demoAssembly = {
+  now: '2026-11-27T12:00:00+03:00',
+  batchId,
+  directions: [
+    { id: 'demo-north', name: 'Учебное направление Север', postalCode: '000101' },
+    { id: 'demo-south', name: 'Учебное направление Юг', postalCode: '000201' },
+  ],
+  groupsByKind: { Письмо: 'ПК', Посылка: 'ПО' } satisfies Record<string, ShipmentGroup>,
+  shipments: [
+    {
+      id: 'demo-letter',
+      barcode: 'I000000000001',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Письмо', destinationPostalCode: '000101', weightGrams: 300 },
+      storageEndsAt: '2026-11-26T18:00:00+03:00',
+    },
+    {
+      id: 'demo-duplicate',
+      barcode: 'I000000000002',
+      revision: 1,
+      type: 'returned',
+      sources: ['incoming'],
+      fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 1200 },
+      storageEndsAt: null,
+    },
+    {
+      id: 'demo-overflow',
+      barcode: 'I000000000003',
+      revision: 1,
+      type: 'returned',
+      sources: ['incoming'],
+      fields: { kind: 'Посылка', destinationPostalCode: '000101', weightGrams: 650 },
+      storageEndsAt: null,
+    },
+    {
+      id: 'demo-forwarded',
+      barcode: 'I000000000004',
+      revision: 1,
+      type: 'forwarded',
+      sources: ['incoming'],
+      fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 700 },
+      storageEndsAt: null,
+    },
+    {
+      id: 'demo-stored',
+      barcode: 'I000000000005',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Письмо', destinationPostalCode: '000101', weightGrams: 130 },
+      storageEndsAt: '2026-11-28T18:00:00+03:00',
+    },
+    {
+      id: 'demo-north-preloaded',
+      barcode: 'I000000000006',
+      revision: 1,
+      type: 'returned',
+      sources: ['incoming'],
+      fields: { kind: 'Посылка', destinationPostalCode: '000101', weightGrams: 9550 },
+      storageEndsAt: null,
+    },
+  ] satisfies readonly ShipmentCard[],
+  containers: [
+    {
+      id: northContainerId,
+      batchId,
+      directionId: 'demo-north',
+      revision: 1,
+      status: 'open',
+      allowedGroups: ['ПК', 'ПО'],
+      tareWeightGrams: 50,
+      grossWeightGrams: 9600,
+      maxGrossWeightGrams: 10000,
+    },
+    {
+      id: southContainerId,
+      batchId,
+      directionId: 'demo-south',
+      revision: 1,
+      status: 'open',
+      allowedGroups: ['ПО'],
+      tareWeightGrams: 50,
+      grossWeightGrams: 1250,
+      maxGrossWeightGrams: 10000,
+    },
+  ] satisfies readonly (ContainerSummary & { tareWeightGrams: number })[],
+  placements: [
+    { shipmentId: 'demo-duplicate', containerId: southContainerId, batchId },
+    { shipmentId: 'demo-north-preloaded', containerId: northContainerId, batchId },
+  ] satisfies readonly Placement[],
+};
+
+type AssemblyExample =
+  | { barcode: string; stage: 'lookup'; expected: LookupError }
+  | { barcode: string; stage: 'prepare'; expected: PlacementError }
+  | {
+      barcode: string;
+      stage: 'confirm';
+      expected: { containerId: string; grossWeightGrams: number };
+    };
+
+export const assemblyExamples = [
+  {
+    barcode: 'I000000000001',
+    stage: 'confirm',
+    expected: { containerId: northContainerId, grossWeightGrams: 9900 },
+  },
+  {
+    barcode: 'I000000000002',
+    stage: 'prepare',
+    expected: { code: 'ALREADY_PLACED', placement: demoAssembly.placements[0] },
+  },
+  {
+    barcode: 'I000000000003',
+    stage: 'prepare',
+    expected: {
+      code: 'CAPACITY_EXCEEDED',
+      containerId: northContainerId,
+      projectedGrossWeightGrams: 10250,
+      maxGrossWeightGrams: 10000,
+    },
+  },
+  {
+    barcode: 'I000000000004',
+    stage: 'confirm',
+    expected: { containerId: southContainerId, grossWeightGrams: 1950 },
+  },
+  {
+    barcode: 'I000000000005',
+    stage: 'prepare',
+    expected: { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' },
+  },
+  {
+    barcode: 'I000000000099',
+    stage: 'lookup',
+    expected: { code: 'SHIPMENT_NOT_FOUND', barcode: 'I000000000099' },
+  },
+  { barcode: '123', stage: 'lookup', expected: { code: 'INVALID_BARCODE' } },
+] satisfies readonly AssemblyExample[];

@@ -1,0 +1,101 @@
+export type ShipmentSource = 'registration' | 'incoming';
+export type ShipmentType = 'accepted' | 'forwarded' | 'returned';
+export type ShipmentGroup = 'ПК' | 'ПО' | 'EMS';
+
+export interface EditableShipmentFields {
+  kind: string;
+  destinationPostalCode: string;
+  weightGrams: number;
+}
+
+export interface ShipmentCard {
+  id: string;
+  barcode: string;
+  revision: number;
+  type: ShipmentType;
+  sources: readonly ShipmentSource[];
+  fields: { [Field in keyof EditableShipmentFields]: EditableShipmentFields[Field] | null };
+  storageEndsAt: string | null;
+}
+
+export interface SourceConflict {
+  field: keyof EditableShipmentFields | 'type' | 'storageEndsAt';
+  values: readonly { source: ShipmentSource; value: string | number | null }[];
+}
+
+export interface ContainerSummary {
+  id: string;
+  batchId: string;
+  directionId: string;
+  revision: number;
+  status: 'open' | 'closed';
+  allowedGroups: readonly ShipmentGroup[];
+  grossWeightGrams: number;
+  maxGrossWeightGrams: number;
+}
+
+export interface Placement {
+  shipmentId: string;
+  containerId: string;
+  batchId: string;
+}
+
+export interface LookupShipmentCommand {
+  barcode: string;
+}
+
+export interface PreparePlacementCommand {
+  batchId: string;
+  shipmentId: string;
+  shipmentRevision: number;
+  verified: EditableShipmentFields;
+}
+
+export interface ConfirmPlacementCommand extends PreparePlacementCommand {
+  containerId: string;
+  containerRevision: number;
+}
+
+type Result<Value, Error> = { ok: true; value: Value } | { ok: false; error: Error };
+
+export type LookupError =
+  | { code: 'INVALID_BARCODE' }
+  | { code: 'SHIPMENT_NOT_FOUND'; barcode: string };
+
+export type PlacementError =
+  | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
+  | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields)[] }
+  | { code: 'SOURCE_CONFLICT'; conflicts: readonly SourceConflict[] }
+  | { code: 'NOT_READY'; reason: 'STORAGE_ACTIVE' | 'STORAGE_END_UNKNOWN' }
+  | { code: 'BATCH_NOT_OPEN'; batchId: string }
+  | { code: 'ROUTE_NOT_FOUND'; destinationPostalCode: string }
+  | { code: 'ALREADY_PLACED'; placement: Placement }
+  | { code: 'NO_COMPATIBLE_CONTAINER'; directionId: string }
+  | {
+      code: 'CAPACITY_EXCEEDED';
+      containerId: string;
+      projectedGrossWeightGrams: number;
+      maxGrossWeightGrams: number;
+    }
+  | { code: 'STATE_CHANGED'; entity: 'shipment' | 'container' };
+
+export type LookupShipmentResult = Result<
+  { shipment: ShipmentCard; conflicts: readonly SourceConflict[] },
+  LookupError
+>;
+
+export type PreparePlacementResult = Result<
+  { container: ContainerSummary; projectedGrossWeightGrams: number },
+  PlacementError
+>;
+
+export type ConfirmPlacementResult = Result<
+  { placement: Placement; container: ContainerSummary },
+  PlacementError
+>;
+
+export interface AssemblyService {
+  lookupShipment(command: LookupShipmentCommand): Promise<LookupShipmentResult>;
+  preparePlacement(command: PreparePlacementCommand): Promise<PreparePlacementResult>;
+  confirmPlacement(command: ConfirmPlacementCommand): Promise<ConfirmPlacementResult>;
+}
