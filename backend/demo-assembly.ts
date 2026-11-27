@@ -1,0 +1,32 @@
+import { demoAssembly } from '../common/assembly.fixtures.ts';
+import type { ShipmentSource } from '../common/assembly.ts';
+import { createAssemblyService } from './assembly-service.ts';
+import { createMemoryAssemblyStore } from './assembly-store.ts';
+import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
+import { createMockShipmentProvider } from './shipment-sources.ts';
+
+export function createDemoAssemblyState(): AssemblyState {
+  return structuredClone({
+    batches: [{ id: demoAssembly.batchId, status: 'open' }],
+    containers: demoAssembly.containers,
+    placements: demoAssembly.placements,
+    confirmedShipments: [],
+  });
+}
+
+export function createDemoAssemblyService(store: AssemblyStore = createMemoryAssemblyStore(createDemoAssemblyState())) {
+  const sources: readonly ShipmentSource[] = ['registration', 'incoming'];
+  const providers = sources.map((source) => createMockShipmentProvider(
+    demoAssembly.shipments
+      .filter((shipment) => shipment.sources.some((value) => value === source))
+      .map(({ sources: _sources, ...shipment }) => ({ ...shipment, source })),
+  ));
+
+  return createAssemblyService({
+    store,
+    providers,
+    directionsByPostalCode: new Map(demoAssembly.directions.map(({ postalCode, id }) => [postalCode, id])),
+    groupsByKind: new Map(Object.entries(demoAssembly.groupsByKind)),
+    now: () => Date.parse(demoAssembly.now),
+  });
+}
