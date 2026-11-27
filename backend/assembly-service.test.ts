@@ -66,6 +66,9 @@ for (const example of assemblyExamples) {
 
 test('нормализует маски внутренних, международных и EMS-отправлений', () => {
   assert.equal(normalizeBarcode(' i000000000001\r\n'), 'I000000000001');
+  assert.equal(normalizeBarcode(' in000000000001 '), 'IN000000000001');
+  assert.equal(normalizeBarcode('IN00000000001'), null);
+  assert.equal(normalizeBarcode('IN0000000000001'), null);
   assert.equal(normalizeBarcode('ra000000001xru'), 'RA000000001XRU');
   assert.equal(normalizeBarcode('еa000000001хru'), 'ЕA000000001ХRU');
   assert.equal(normalizeBarcode('I0000 00000001'), null);

@@ -32,4 +32,9 @@ export const syntheticImportShipments = [
     fields: { kind: 'Посылка', weightGrams: 240, destinationPostalCode: '000999' },
     storageEndsAt: null,
   },
+  {
+    id: 'import-demo-in-prefix', barcode: 'IN900000000006', revision: 1, source: 'incoming', type: 'forwarded',
+    fields: { kind: 'Посылка', weightGrams: 250, destinationPostalCode: '000201' },
+    storageEndsAt: null,
+  },
 ] satisfies readonly SourceShipment[];

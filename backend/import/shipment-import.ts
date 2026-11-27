@@ -33,8 +33,7 @@ function inspect({ row, cells }: WorkbookRow) {
     if (issue) issues.push({ code: issue, column });
     else if (!field(column)) issues.push({ code: 'MISSING_VALUE', column });
   }
-  if (lookupKey && /^IN[0-9]{12}$/.test(lookupKey)) issues.push({ code: 'UNSUPPORTED_IN_PREFIX', column: 'A' });
-  else if (lookupKey && (!barcode || cells.A?.kind === 'n')) issues.push({ code: 'INVALID_BARCODE', column: 'A' });
+  if (lookupKey && (!barcode || cells.A?.kind === 'n')) issues.push({ code: 'INVALID_BARCODE', column: 'A' });
 
   const rawWeight = field('C');
   const weightGrams = rawWeight === null ? null : Number(rawWeight);

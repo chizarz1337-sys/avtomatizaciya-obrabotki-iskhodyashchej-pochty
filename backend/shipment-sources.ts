@@ -9,7 +9,7 @@ export interface ShipmentProvider {
 
 export function normalizeBarcode(input: string): string | null {
   const barcode = input.trim().toUpperCase();
-  const domestic = /^[IN][0-9]{12}$/;
+  const domestic = /^(?:IN|I|N)[0-9]{12}$/;
   const international = /^[A-Z]{2}[0-9]{9}[0-9X][A-Z]{2}$/;
   const ems = /^Е[A-Z][0-9]{9}[0-9Х][A-Z]{2}$/;
   return domestic.test(barcode) || international.test(barcode) || ems.test(barcode)

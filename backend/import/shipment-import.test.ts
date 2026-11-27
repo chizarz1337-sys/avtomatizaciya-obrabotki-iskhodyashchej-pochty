@@ -34,12 +34,15 @@ test('импорт сохраняет ШИ и распределяет стро�
     row(5, 'EE0000000000RU'),
     row(6, '2611270000010001'),
     row(7, 'I000000000007', { C: { value: null, issue: 'FORMULA_CACHE_MISSING' } }),
+    row(8, ' in000000000002 '),
   ]);
   assert.equal(report.summary.read, report.summary.searchable + report.summary.review);
   assert.equal(report.searchable[0].barcode, 'N000000000001');
   assert.equal(report.searchable[0].type, 'accepted');
+  assert.equal(report.searchable[1].barcode, 'IN000000000002');
+  assert.equal(report.searchable[1].rawBarcode, ' in000000000002 ');
   assert.equal(report.review[0].rawBarcode, 'IN000000000001');
-  assert.deepEqual(report.review[0].issues.map(({ code }) => code), ['UNSUPPORTED_IN_PREFIX', 'INVALID_WEIGHT', 'UNKNOWN_KIND']);
+  assert.deepEqual(report.review[0].issues.map(({ code }) => code), ['INVALID_WEIGHT', 'UNKNOWN_KIND']);
   assert.deepEqual(report.review[1].relatedRows, [4, 5]);
   assert.deepEqual(report.review[2].relatedRows, [4, 5]);
   assert.equal(report.review[3].issues[0].code, 'INVALID_BARCODE');
