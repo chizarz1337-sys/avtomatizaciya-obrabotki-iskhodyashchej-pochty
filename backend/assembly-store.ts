@@ -1,3 +1,4 @@
+import type { DispatchDocument, PrintAttempt, TransferReceipt } from '../common/documents.ts';
 import type { BatchSummary, ContainerSummary, Placement, ShipmentCard } from '../common/assembly.ts';
 
 export interface AssemblyState {
@@ -5,6 +6,10 @@ export interface AssemblyState {
   containers: readonly ContainerSummary[];
   placements: readonly Placement[];
   confirmedShipments: readonly ShipmentCard[];
+  // Existing IndexedDB snapshots omit these collections.
+  documents?: readonly DispatchDocument[];
+  printAttempts?: readonly PrintAttempt[];
+  transfers?: readonly TransferReceipt[];
 }
 
 interface AssemblyUpdate<T> {

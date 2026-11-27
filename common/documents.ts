@@ -1,0 +1,95 @@
+import type { ContainerReference } from './assembly.ts';
+
+export interface DocumentPlace {
+  containerId: string;
+  revision: number;
+  directionId: string;
+  directionName: string;
+  modelName: string;
+  groups: readonly string[];
+  grossWeightGrams: number;
+  shipmentCount: number;
+  sealNumber?: string;
+}
+
+interface DocumentHeader {
+  id: string;
+  batchId: string;
+  version: number;
+  createdAt: string;
+  origin: string;
+}
+
+export type DispatchDocument = DocumentHeader & (
+  | { kind: 'label'; place: DocumentPlace }
+  | { kind: 'manifest'; places: readonly DocumentPlace[]; grossWeightGrams: number; shipmentCount: number }
+);
+
+export interface DocumentReference {
+  documentId: string;
+  version: number;
+}
+
+export type PrintOutcome = 'printed' | 'cancelled' | 'failed';
+
+export interface PrintAttempt extends DocumentReference {
+  id: string;
+  startedAt: string;
+  status: 'pending' | PrintOutcome;
+  finishedAt?: string;
+}
+
+export interface DocumentRecord {
+  snapshot: DispatchDocument;
+  current: boolean;
+  printed: boolean;
+  attempts: readonly PrintAttempt[];
+}
+
+export interface DispatchBlocker {
+  code: 'EMPTY_BATCH' | 'CONTAINER_OPEN' | 'DOCUMENT_MISSING' | 'PRINT_REQUIRED';
+  containerId?: string;
+  documentId?: string;
+}
+
+export interface TransferReceipt {
+  id: string;
+  batchId: string;
+  transferredAt: string;
+  documents: readonly DocumentReference[];
+}
+
+export interface DispatchView {
+  records: readonly DocumentRecord[];
+  blockers: readonly DispatchBlocker[];
+  transfer?: TransferReceipt;
+}
+
+export type DispatchError =
+  | { code: 'BATCH_NOT_FOUND' | 'TRANSFERRED' | 'DOCUMENT_STALE' | 'ATTEMPT_NOT_FOUND'
+    | 'ATTEMPT_FINISHED' | 'STATE_CHANGED' | 'INVALID_FILTER' }
+  | { code: 'NOT_READY'; blockers: readonly DispatchBlocker[] };
+
+export type DispatchResult<T> = { ok: true; value: T } | { ok: false; error: DispatchError };
+
+export interface ArchiveQuery {
+  containerId?: string;
+  manifestNumber?: string;
+  directionId?: string;
+  from?: string;
+  to?: string;
+  offset?: number;
+  limit?: number;
+}
+
+export interface DispatchService {
+  getDispatch(batchId: string): Promise<DispatchResult<DispatchView>>;
+  generateDocuments(batchId: string): Promise<DispatchResult<DispatchView>>;
+  reopenForCorrection(batchId: string, container: ContainerReference): Promise<DispatchResult<DispatchView>>;
+  startPrint(reference: DocumentReference): Promise<DispatchResult<PrintAttempt>>;
+  finishPrint(attemptId: string, outcome: PrintOutcome): Promise<DispatchResult<PrintAttempt>>;
+  searchArchive(query: ArchiveQuery): Promise<DispatchResult<{ records: readonly (DocumentRecord & {
+    transfer?: TransferReceipt;
+  })[]; total: number }>>;
+  transferBatch(batchId: string): Promise<DispatchResult<TransferReceipt>>;
+}

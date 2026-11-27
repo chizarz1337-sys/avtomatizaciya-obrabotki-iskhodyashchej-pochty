@@ -9,6 +9,7 @@ import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { directionName, fieldLabels, formatMass, shipmentError, sourceLabels, storageError, typeLabels } from './assembly-display.ts';
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
+import { DocumentsPanel } from './documents-panel.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, openingForShipment } from './container-controls.tsx';
 
@@ -308,6 +309,8 @@ export function AssemblyWorkspace() {
             notice={batchNotice} service={service} run={(action, success) => void runContainerAction(action, success)}
             onOpen={openContainer} />
         </div>
+        {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
+          disabled={busy !== undefined} onCorrected={() => void refreshBatch()} />}
       </main>
     </>
   );

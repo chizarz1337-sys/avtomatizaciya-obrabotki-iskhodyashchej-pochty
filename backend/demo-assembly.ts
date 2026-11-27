@@ -36,6 +36,11 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
     groupsByKind: new Map(Object.entries(demoAssembly.groupsByKind)),
     now: () => Date.parse(demoAssembly.now),
     containerModels: demoContainerModels,
+    dispatchSettings: {
+      models: demoContainerModels,
+      directionName: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.name ?? id,
+      origin: 'Учебное ОПС 000001',
+    },
     initialPlacements: new Map(demoAssembly.shipments
       .filter(({ id }) => demoAssembly.placements.some(({ shipmentId }) => shipmentId === id))
       .map((shipment) => [shipment.id, shipment])),

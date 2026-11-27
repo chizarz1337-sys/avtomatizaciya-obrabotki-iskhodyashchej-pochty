@@ -77,3 +77,25 @@ summary { width: fit-content; font-size: 0.9rem; cursor: pointer; }
   .fields { grid-template-columns: minmax(0, 1fr); }
   .topbar-inner { gap: 0.25rem; padding-block: 0.55rem; }
 }
+
+.documents-panel { margin-top: 1.25rem; }
+.document-list { list-style: none; padding: 0; }
+.document-list:empty { display: none; }
+.document-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-block: 0.5rem; }
+.print-document { border: 1px solid #a3b5c8; border-radius: 0.5rem; padding: clamp(0.5rem, 2vw, 1.25rem); overflow-wrap: anywhere; }
+.print-document h3 { font-size: 1.25rem; }
+.print-document table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-block: 1rem; }
+.print-document th, .print-document td { padding: 0.3rem; text-align: left; border: 1px solid #a3b5c8; }
+.label-fields { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; }
+.label-fields dd { margin: 0; }
+.print-actions { margin-top: 0.75rem; }
+
+@media print {
+  @page { margin: 12mm; }
+  body { color: #000; background: #fff; }
+  #root > :not(main), main > :not(.documents-panel), .documents-panel > :not(.print-document) { display: none; }
+  main, .documents-panel, .print-document { display: block; max-width: none; margin: 0; padding: 0; border: 0; }
+  .print-document thead { display: table-header-group; }
+  .print-document header, .print-document tr, .label-fields { break-inside: avoid; }
+  .print-document th, .print-document td { border-color: #000; }
+}

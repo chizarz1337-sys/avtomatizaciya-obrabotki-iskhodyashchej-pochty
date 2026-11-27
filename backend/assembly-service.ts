@@ -14,6 +14,8 @@ import type {
 import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
 import { readBatchSnapshot } from './batch-snapshot.ts';
 import { createContainerOperations } from './container-operations.ts';
+import { createDispatchService } from './dispatch-service.ts';
+import type { DispatchSettings } from './dispatch-snapshot.ts';
 import { normalizeBarcode, resolveShipment } from './shipment-sources.ts';
 import type { ShipmentProvider } from './shipment-sources.ts';
 
@@ -25,6 +27,7 @@ interface AssemblyOptions {
   now: () => number;
   containerModels?: readonly ContainerModel[];
   initialPlacements?: ReadonlyMap<string, ShipmentCard>;
+  dispatchSettings?: DispatchSettings;
 }
 
 interface PlacementInput {
@@ -103,6 +106,9 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
 
   return {
     ...createContainerOperations(options),
+    ...createDispatchService(store, now, options.dispatchSettings ?? {
+      models: options.containerModels ?? [], directionName: (id) => id, origin: 'ОПС',
+    }),
     async getBatch({ batchId }) {
       const state = await store.read();
       return readBatchSnapshot(state, batchId, async (shipmentId) => {

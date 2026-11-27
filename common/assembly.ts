@@ -1,3 +1,5 @@
+import type { DispatchService } from './documents.ts';
+
 export type ShipmentSource = 'registration' | 'incoming';
 export type ShipmentType = 'accepted' | 'forwarded' | 'returned';
 export type ShipmentGroup = 'ПК' | 'ПО' | 'EMS';
@@ -172,7 +174,7 @@ export type ConfirmPlacementResult = Result<
   PlacementError
 >;
 
-export interface AssemblyService {
+export interface AssemblyService extends DispatchService {
   openContainer(command: OpenContainerCommand): Promise<ContainerOperationResult>;
   movePlacement(command: MovePlacementCommand): Promise<ContainerOperationResult>;
   removePlacement(command: RemovePlacementCommand): Promise<ContainerOperationResult>;
