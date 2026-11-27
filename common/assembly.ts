@@ -40,6 +40,28 @@ export interface Placement {
   batchId: string;
 }
 
+export interface BatchSummary {
+  id: string;
+  status: 'open' | 'closed';
+}
+
+export interface BatchPlacement extends Placement {
+  shipment: ShipmentCard | null;
+}
+
+export interface BatchContainer extends ContainerSummary {
+  fillPercent: number;
+  placements: readonly BatchPlacement[];
+}
+
+export interface BatchSnapshot extends BatchSummary {
+  containers: readonly BatchContainer[];
+}
+
+export interface GetBatchCommand {
+  batchId: string;
+}
+
 export interface LookupShipmentCommand {
   barcode: string;
 }
@@ -57,6 +79,8 @@ export interface ConfirmPlacementCommand extends PreparePlacementCommand {
 }
 
 type Result<Value, Error> = { ok: true; value: Value } | { ok: false; error: Error };
+
+export type GetBatchResult = Result<BatchSnapshot, { code: 'BATCH_NOT_FOUND'; batchId: string }>;
 
 export type LookupError =
   | { code: 'INVALID_BARCODE' }
@@ -95,6 +119,7 @@ export type ConfirmPlacementResult = Result<
 >;
 
 export interface AssemblyService {
+  getBatch(command: GetBatchCommand): Promise<GetBatchResult>;
   lookupShipment(command: LookupShipmentCommand): Promise<LookupShipmentResult>;
   preparePlacement(command: PreparePlacementCommand): Promise<PreparePlacementResult>;
   confirmPlacement(command: ConfirmPlacementCommand): Promise<ConfirmPlacementResult>;

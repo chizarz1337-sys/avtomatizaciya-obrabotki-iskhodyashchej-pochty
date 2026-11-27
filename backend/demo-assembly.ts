@@ -21,7 +21,12 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
   const providers = sources.map((source) => createMockShipmentProvider(
     demoAssembly.shipments
       .filter((shipment) => shipment.sources.some((value) => value === source))
-      .map(({ sources: _sources, ...shipment }) => ({ ...shipment, source })),
+      .map(({ sources: _sources, ...shipment }) => {
+        const override = demoAssembly.sourceOverrides.find(
+          (entry) => entry.shipmentId === shipment.id && entry.source === source,
+        );
+        return { ...shipment, source, fields: { ...shipment.fields, ...override?.fields } };
+      }),
   ));
 
   return createAssemblyService({

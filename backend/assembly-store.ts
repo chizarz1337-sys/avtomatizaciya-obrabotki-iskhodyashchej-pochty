@@ -1,7 +1,7 @@
-import type { ContainerSummary, Placement, ShipmentCard } from '../common/assembly.ts';
+import type { BatchSummary, ContainerSummary, Placement, ShipmentCard } from '../common/assembly.ts';
 
 export interface AssemblyState {
-  batches: readonly { id: string; status: 'open' | 'closed' }[];
+  batches: readonly BatchSummary[];
   containers: readonly ContainerSummary[];
   placements: readonly Placement[];
   confirmedShipments: readonly ShipmentCard[];

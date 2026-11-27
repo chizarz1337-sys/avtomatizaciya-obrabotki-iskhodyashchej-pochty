@@ -5,6 +5,7 @@ import type {
   PlacementError,
   ShipmentCard,
   ShipmentGroup,
+  ShipmentSource,
 } from './assembly.ts';
 
 const batchId = 'demo-batch';
@@ -74,7 +75,23 @@ export const demoAssembly = {
       fields: { kind: 'Посылка', destinationPostalCode: '000101', weightGrams: 9550 },
       storageEndsAt: null,
     },
+    {
+      id: 'demo-source-conflict',
+      barcode: 'I000000000007',
+      revision: 1,
+      type: 'returned',
+      sources: ['registration', 'incoming'],
+      fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 500 },
+      storageEndsAt: null,
+    },
   ] satisfies readonly ShipmentCard[],
+  sourceOverrides: [
+    { shipmentId: 'demo-source-conflict', source: 'incoming', fields: { weightGrams: 600 } },
+  ] satisfies readonly {
+    shipmentId: string;
+    source: ShipmentSource;
+    fields: Partial<ShipmentCard['fields']>;
+  }[],
   containers: [
     {
       id: northContainerId,

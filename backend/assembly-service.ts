@@ -11,6 +11,7 @@ import type {
   SourceConflict,
 } from '../common/assembly.ts';
 import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
+import { readBatchSnapshot } from './batch-snapshot.ts';
 import { normalizeBarcode, resolveShipment } from './shipment-sources.ts';
 import type { ShipmentProvider } from './shipment-sources.ts';
 
@@ -97,6 +98,14 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
   }
 
   return {
+    async getBatch({ batchId }) {
+      const state = await store.read();
+      return readBatchSnapshot(state, batchId, async (shipmentId) => {
+        const resolved = await resolveShipment(providers, (provider) => provider.findById(shipmentId));
+        return resolved?.shipment ?? null;
+      });
+    },
+
     async lookupShipment({ barcode: input }) {
       const barcode = normalizeBarcode(input);
       if (!barcode) return { ok: false, error: { code: 'INVALID_BARCODE' } };

@@ -34,6 +34,15 @@ test('новый экземпляр сервиса открывает сохра
   assert.ok(confirmed.ok);
 
   const reopened = createBrowserDemoAssemblyService(options);
+  const batch = await reopened.getBatch({ batchId: command.batchId });
+  assert.ok(batch.ok);
+  const container = batch.value.containers.find(({ id }) => id === command.containerId);
+  assert.ok(container);
+  assert.equal(container.grossWeightGrams, 9930);
+  assert.equal(container.fillPercent, 99.3);
+  assert.equal(container.placements.find(({ shipmentId }) => shipmentId === command.shipmentId)
+    ?.shipment?.fields.weightGrams, 330);
+
   const found = await reopened.lookupShipment({ barcode: 'I000000000001' });
   assert.ok(found.ok);
   assert.equal(found.value.shipment.fields.weightGrams, 330);

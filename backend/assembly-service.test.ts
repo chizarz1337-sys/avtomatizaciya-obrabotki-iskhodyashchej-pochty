@@ -5,7 +5,7 @@ import type { AssemblyService, PreparePlacementCommand, ShipmentCard } from '../
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
 import { createDemoAssemblyService, createDemoAssemblyState } from './demo-assembly.ts';
-import { createMockShipmentProvider, normalizeBarcode } from './shipment-sources.ts';
+import { normalizeBarcode } from './shipment-sources.ts';
 
 function placementCommand(shipment: ShipmentCard): PreparePlacementCommand {
   const { kind, destinationPostalCode, weightGrams } = shipment.fields;
@@ -132,40 +132,73 @@ test('отклоняет устаревшее предложение для др
 });
 
 test('показывает расхождение источников и сохраняет подтверждённый вес', async () => {
-  const { sources: _sources, ...shipment } = demoAssembly.shipments[0];
-  const service = createAssemblyService({
-    store: createMemoryAssemblyStore(createDemoAssemblyState()),
-    providers: [
-      createMockShipmentProvider([{ ...shipment, source: 'registration' }]),
-      createMockShipmentProvider([{
-        ...shipment,
-        source: 'incoming',
-        fields: { ...shipment.fields, weightGrams: 350 },
-      }]),
-    ],
-    directionsByPostalCode: new Map(demoAssembly.directions.map(({ postalCode, id }) => [postalCode, id])),
-    groupsByKind: new Map(Object.entries(demoAssembly.groupsByKind)),
-    now: () => Date.parse(demoAssembly.now),
-  });
-
-  const found = await service.lookupShipment({ barcode: shipment.barcode });
+  const service = createDemoAssemblyService();
+  const found = await service.lookupShipment({ barcode: 'I000000000007' });
   assert.ok(found.ok);
-  assert.deepEqual(found.value.shipment.sources, ['registration', 'incoming']);
-  assert.equal(found.value.shipment.fields.weightGrams, null);
+  const { shipment } = found.value;
+  assert.deepEqual(shipment.sources, ['registration', 'incoming']);
+  assert.equal(shipment.fields.weightGrams, null);
   assert.deepEqual(found.value.conflicts, [{
     field: 'weightGrams',
-    values: [{ source: 'registration', value: 300 }, { source: 'incoming', value: 350 }],
+    values: [{ source: 'registration', value: 500 }, { source: 'incoming', value: 600 }],
   }]);
 
-  const command = {
-    ...placementCommand({ ...shipment, sources: [] }),
-    verified: { ...shipment.fields, weightGrams: 330 },
-  };
+  const batchQuery = { batchId: demoAssembly.batchId };
+  const before = await service.getBatch(batchQuery);
+  assert.ok(before.ok);
+  assert.equal(before.value.id, demoAssembly.batchId);
+  assert.equal(before.value.status, 'open');
+  assert.equal(before.value.containers.length, 2);
+  const initialSouth = before.value.containers.find(({ directionId }) => directionId === 'demo-south');
+  assert.ok(initialSouth);
+  assert.equal(initialSouth.grossWeightGrams, 1250);
+  assert.equal(initialSouth.fillPercent, 12.5);
+  assert.equal(initialSouth.placements[0].shipment?.barcode, 'I000000000002');
+
+  const command = placementCommand({ ...shipment, fields: { ...shipment.fields, weightGrams: 550 } });
   const proposal = await service.preparePlacement(command);
   assert.ok(proposal.ok);
   const { id, revision } = proposal.value.container;
+  assert.equal(id, initialSouth.id);
   assert.ok((await service.confirmPlacement({ ...command, containerId: id, containerRevision: revision })).ok);
+
   const confirmed = await findShipment(service, shipment.barcode);
-  assert.equal(confirmed.fields.weightGrams, 330);
+  assert.equal(confirmed.fields.weightGrams, 550);
   assert.equal(confirmed.revision, shipment.revision + 1);
+
+  const after = await service.getBatch(batchQuery);
+  assert.ok(after.ok);
+  const updatedSouth = after.value.containers.find((container) => container.id === id);
+  assert.ok(updatedSouth);
+  assert.equal(updatedSouth.grossWeightGrams, 1800);
+  assert.equal(updatedSouth.fillPercent, 18);
+  assert.equal(updatedSouth.placements.length, 2);
+  assert.deepEqual(updatedSouth.placements.at(-1)?.shipment, confirmed);
+});
+
+test('показывает закрытую партию и сохраняет вложения без карточек в источнике', async () => {
+  const initial = createDemoAssemblyState();
+  const anotherBatch = { id: 'another-batch', status: 'open' } as const;
+  const service = createAssemblyService({
+    store: createMemoryAssemblyStore({
+      ...initial,
+      batches: [{ id: demoAssembly.batchId, status: 'closed' }, anotherBatch],
+      containers: [...initial.containers, { ...initial.containers[0], id: 'another-container', batchId: anotherBatch.id }],
+    }),
+    providers: [],
+    directionsByPostalCode: new Map(),
+    groupsByKind: new Map(),
+    now: () => Date.parse(demoAssembly.now),
+  });
+
+  const batch = await service.getBatch({ batchId: demoAssembly.batchId });
+  assert.ok(batch.ok);
+  assert.equal(batch.value.status, 'closed');
+  assert.deepEqual(batch.value.containers.map(({ id }) => id), initial.containers.map(({ id }) => id));
+  assert.equal(batch.value.containers[0].grossWeightGrams, 9600);
+  assert.deepEqual(batch.value.containers[0].placements, [{ ...initial.placements[1], shipment: null }]);
+  assert.deepEqual(await service.getBatch({ batchId: 'missing' }), {
+    ok: false,
+    error: { code: 'BATCH_NOT_FOUND', batchId: 'missing' },
+  });
 });
