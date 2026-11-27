@@ -99,3 +99,9 @@ summary { width: fit-content; font-size: 0.9rem; cursor: pointer; }
   .print-document header, .print-document tr, .label-fields { break-inside: avoid; }
   .print-document th, .print-document td { border-color: #000; }
 }
+
+.archive-panel { margin-top: 1.25rem; }
+.archive-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0.75rem; margin-block: 0.75rem; }
+.archive-filters input, .archive-filters select { display: block; margin-top: 0.25rem; }
+.archive-panel form, .transfer-controls { margin-block: 0.75rem; }
+.archive-preview > .container-actions, .transfer-controls > button { margin-top: 0.5rem; }

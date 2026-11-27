@@ -101,17 +101,23 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
 
     searchArchive: createArchiveSearch(store, settings),
 
-    transferBatch(batchId) {
+    transferBatch(batchId, expectedDocuments) {
       return store.update<DispatchResult<TransferReceipt>>((state) => {
         if (!state.batches.some(({ id }) => id === batchId)) return reject('BATCH_NOT_FOUND');
         const { records, blockers, transfer } = readDispatch(state, batchId, settings);
         if (transfer) return { result: ok(transfer) };
         if (blockers.length) return { result: { ok: false, error: { code: 'NOT_READY', blockers } } };
-        const receipt = {
-          id: `TRANSFER-${batchId}`, batchId, transferredAt: timestamp(),
-          documents: records.filter(({ current }) => current).map(({ snapshot }) =>
-            ({ documentId: snapshot.id, version: snapshot.version })),
-        };
+        const documents = records.filter(({ current }) => current).map(({ snapshot }) =>
+          ({ documentId: snapshot.id, version: snapshot.version }));
+        if (expectedDocuments) {
+          // A different tab can replace and print a document before this confirmation reaches the store.
+          const expected = new Map(expectedDocuments.map(({ documentId, version }) => [documentId, version]));
+          if (expected.size !== documents.length || expected.size !== expectedDocuments.length
+            || documents.some(({ documentId, version }) => expected.get(documentId) !== version)) {
+            return reject('STATE_CHANGED');
+          }
+        }
+        const receipt = { id: `TRANSFER-${batchId}`, batchId, transferredAt: timestamp(), documents };
         return { result: ok(receipt), nextState: {
           ...state,
           batches: state.batches.map((batch) => batch.id === batchId ? { ...batch, status: 'closed' } : batch),

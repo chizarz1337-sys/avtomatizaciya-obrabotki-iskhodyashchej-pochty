@@ -85,7 +85,10 @@ test('correction preserves old forms, requires new prints and transfer is perman
   for (const document of newVersions) await markPrinted(service, document);
 
   const reopened = createBrowserDemoAssemblyService(options);
-  const receipts = await Promise.all([service.transferBatch(batchId), reopened.transferBatch(batchId)]);
+  const staleConfirmation = await reopened.transferBatch(batchId, original.map(documentRef));
+  assert.deepEqual(staleConfirmation, { ok: false, error: { code: 'STATE_CHANGED' } });
+  const reviewed = corrected.records.filter(({ current }) => current).map(documentRef);
+  const receipts = await Promise.all([service.transferBatch(batchId, reviewed), reopened.transferBatch(batchId, reviewed)]);
   assert.deepEqual(receipts[0], receipts[1]);
   const receipt = value(receipts[0]);
   assert.equal(receipt.documents.length, 3);

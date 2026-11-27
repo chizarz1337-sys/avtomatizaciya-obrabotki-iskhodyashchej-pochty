@@ -91,5 +91,5 @@ export interface DispatchService {
   searchArchive(query: ArchiveQuery): Promise<DispatchResult<{ records: readonly (DocumentRecord & {
     transfer?: TransferReceipt;
   })[]; total: number }>>;
-  transferBatch(batchId: string): Promise<DispatchResult<TransferReceipt>>;
+  transferBatch(batchId: string, expectedDocuments?: readonly DocumentReference[]): Promise<DispatchResult<TransferReceipt>>;
 }

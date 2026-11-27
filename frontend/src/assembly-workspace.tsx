@@ -10,6 +10,7 @@ import { directionName, fieldLabels, formatMass, shipmentError, sourceLabels, st
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
+import { ArchivePanel } from './archive-panel.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, openingForShipment } from './container-controls.tsx';
 
@@ -34,6 +35,7 @@ export function AssemblyWorkspace() {
   const [busy, setBusy] = useState<'lookup' | 'prepare' | 'confirm' | 'container'>();
   const [notice, setNotice] = useState<Notice>();
   const [batchNotice, setBatchNotice] = useState<Notice>();
+  const [archiveRevision, setArchiveRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
@@ -310,7 +312,14 @@ export function AssemblyWorkspace() {
             onOpen={openContainer} />
         </div>
         {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
-          disabled={busy !== undefined} onCorrected={() => void refreshBatch()} />}
+          disabled={busy !== undefined} onCorrected={() => void refreshBatch()}
+          onDocumentsChanged={() => setArchiveRevision((revision) => revision + 1)} onTransferred={() => {
+            setArchiveRevision((revision) => revision + 1);
+            setOffer(undefined);
+            setOverflow(undefined);
+            void refreshBatch();
+          }} />}
+        <ArchivePanel service={service} revision={archiveRevision} />
       </main>
     </>
   );

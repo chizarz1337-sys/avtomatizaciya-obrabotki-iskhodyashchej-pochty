@@ -1,9 +1,7 @@
 import type { DispatchDocument } from '../../common/documents.ts';
 import { formatMass } from './assembly-display.ts';
 
-const officeTime = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow',
-});
+import { formatOfficeTime } from './dispatch-display.tsx';
 const kilograms = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
 export function DocumentPreview({ document }: { document: DispatchDocument }) {
@@ -25,7 +23,7 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
         <p>Учебный образец</p>
         <h3>{isLabel ? 'Ярлык ёмкости' : 'НАКЛАДНАЯ ф. 23-а'}</h3>
         <p>№ <span className="barcode">{document.id}</span> · версия {document.version}</p>
-        <p>{officeTime.format(new Date(document.createdAt))} (МСК)</p>
+        <p>{formatOfficeTime(document.createdAt)}</p>
         <p>Из: {document.origin}</p>
         <p>В адрес: {destinations}</p>
       </header>

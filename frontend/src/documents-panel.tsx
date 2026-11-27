@@ -1,45 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DispatchBlocker, DispatchError, DispatchService, DispatchView, DocumentReference, PrintOutcome } from '../../common/documents.ts';
-import { storageError } from './assembly-display.ts';
+import type { DispatchService, DispatchView, DocumentReference, DocumentRecord, PrintOutcome } from '../../common/documents.ts';
+import { formatMass, storageError } from './assembly-display.ts';
 import { DocumentPreview } from './document-preview.tsx';
 
-const outcomeLabels = {
-  printed: 'Напечатано',
-  cancelled: 'Отмена',
-  failed: 'Ошибка печати',
-} satisfies Record<PrintOutcome, string>;
+import { blockerMessage, documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
 
-function errorMessage(error: DispatchError) {
-  switch (error.code) {
-    case 'BATCH_NOT_FOUND': return 'Партия не найдена.';
-    case 'TRANSFERRED': return 'Партия передана. Документы доступны для просмотра.';
-    case 'DOCUMENT_STALE': return 'Версия устарела. Сформируйте актуальные документы.';
-    case 'ATTEMPT_NOT_FOUND': return 'Попытка печати не найдена.';
-    case 'ATTEMPT_FINISHED': return 'Результат попытки уже зарегистрирован.';
-    case 'STATE_CHANGED': return 'Данные изменились. Обновите партию и проверьте состав.';
-    case 'INVALID_FILTER': return 'Неверные параметры поиска.';
-    case 'NOT_READY': return 'Партия пока не готова к передаче.';
-  }
-}
-
-function blockerMessage(blocker: DispatchBlocker) {
-  switch (blocker.code) {
-    case 'EMPTY_BATCH': return 'В партии пока нет вложений.';
-    case 'CONTAINER_OPEN': return `Закройте ёмкость ${blocker.containerId}.`;
-    case 'DOCUMENT_MISSING': return `Сформируйте документ ${blocker.documentId}.`;
-    case 'PRINT_REQUIRED': return `Подтвердите печать ${blocker.documentId}.`;
-  }
-}
-
-export function DocumentsPanel({ batchId, service, disabled, onCorrected }: {
+export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTransferred, onDocumentsChanged }: {
   batchId: string;
   service: DispatchService;
   disabled: boolean;
   onCorrected: () => void;
+  onTransferred: () => void;
+  onDocumentsChanged: () => void;
 }) {
   const [view, setView] = useState<DispatchView>();
   const [selected, select] = useState<DocumentReference>();
   const [status, setStatus] = useState<{ message: string; error?: boolean }>();
+  const [confirmation, setConfirmation] = useState<readonly DocumentRecord[]>();
   const [busy, setBusy] = useState(false);
   const activeAction = useRef(false);
   const report = (message: string, error = false) => setStatus({ message, error });
@@ -76,6 +53,7 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected }: {
   const pending = record?.attempts.find(({ status }) => status === 'pending');
   const correctablePlace = record?.current && record.snapshot.kind === 'label' ? record.snapshot.place : undefined;
   const transferred = Boolean(view?.transfer);
+  const manifest = confirmation?.find(({ snapshot }) => snapshot.kind === 'manifest')?.snapshot;
   const locked = busy || disabled;
 
   async function print() {
@@ -87,14 +65,32 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected }: {
         report(errorMessage(result.error), true);
         return;
       }
+      onDocumentsChanged();
       try {
         window.print();
         report('Укажите результат после выхода из диалога печати.');
       } catch {
         await service.finishPrint(result.value.id, 'failed');
         await refresh();
+        onDocumentsChanged();
         report('Не удалось открыть диалог печати. Повторите попытку.', true);
       }
+    });
+  }
+
+  async function transfer() {
+    if (!confirmation) return;
+    const expected = confirmation.map(({ snapshot }) => ({ documentId: snapshot.id, version: snapshot.version }));
+    await run(async () => {
+      const result = await service.transferBatch(batchId, expected);
+      setConfirmation(undefined);
+      if (!result.ok) {
+        await refresh();
+        report(errorMessage(result.error), true);
+        return;
+      }
+      setView((previous) => previous && { ...previous, transfer: result.value });
+      onTransferred();
     });
   }
 
@@ -102,9 +98,12 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected }: {
     <section className="panel documents-panel" aria-labelledby="documents-title">
       <div className="section-heading">
         <h2 id="documents-title">Документы партии</h2>
-        <button type="button" className="secondary" disabled={locked || transferred || !view} onClick={() => void run(async () => {
+        <button id="generate-documents" type="button" className="secondary" disabled={locked || transferred || !view} onClick={() => void run(async () => {
           const result = await service.generateDocuments(batchId);
-          if (result.ok) setView(result.value);
+          if (result.ok) {
+            setView(result.value);
+            onDocumentsChanged();
+          }
           else {
             report(errorMessage(result.error), true);
             await refresh();
@@ -114,21 +113,55 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected }: {
       {status && <p role={status.error ? 'alert' : 'status'} className={`notice ${status.error ? 'error' : 'info'}`}>{status.message}</p>}
       {!view && <button type="button" disabled={locked} onClick={() => void run(refresh)}>Обновить документы</button>}
       {view && !view.records.length && <p>Сформируйте ярлыки после закрытия ёмкостей.</p>}
-      {view?.blockers.length ? (
-        <details className="container-controls">
-          <summary>До готовности к вывозу: {view.blockers.length}</summary>
-          <ul>{view.blockers.map((blocker) => <li key={`${blocker.code}:${blocker.containerId ?? blocker.documentId ?? ''}`}>
-            {blockerMessage(blocker)}
-          </li>)}</ul>
-        </details>
-      ) : view && <p role="status">{transferred ? 'Партия передана.' : 'Документы готовы к вывозу.'}</p>}
+      {view?.transfer && <TransferDetails receipt={view.transfer} />}
+      {view && !view.transfer && (
+        <div className="transfer-controls">
+          {view.blockers.length > 0 ? (
+            <details className="container-controls">
+              <summary>До готовности к вывозу: {view.blockers.length}</summary>
+              <ul>{view.blockers.map((blocker) => {
+                const blockedRecord = view.records.find(({ snapshot, current }) => current && blocker.documentId === snapshot.id);
+                return <li key={`${blocker.code}:${blocker.containerId ?? blocker.documentId ?? ''}`}>
+                  {blockerMessage(blocker)}{' '}
+                  {blocker.containerId && <a href={`#container-${blocker.containerId}`}>К ёмкости</a>}
+                  {blocker.code === 'DOCUMENT_MISSING' && <a href="#generate-documents">К формированию</a>}
+                  {blocker.code === 'PRINT_REQUIRED' && blockedRecord && (
+                    <button className="secondary" type="button" disabled={locked} onClick={() =>
+                      select({ documentId: blockedRecord.snapshot.id, version: blockedRecord.snapshot.version })
+                    }>К документу</button>
+                  )}
+                </li>;
+              })}</ul>
+            </details>
+          ) : <p role="status">Документы готовы к вывозу.</p>}
+          <button type="button" disabled={locked || Boolean(confirmation) || view.blockers.length > 0} onClick={() =>
+            setConfirmation(view.records.filter(({ current }) => current))
+          }>Передать на вывоз</button>
+          {confirmation && (
+            <section className="notice info" aria-labelledby="transfer-title">
+              <h3 id="transfer-title">Подтвердите передачу партии</h3>
+              {manifest?.kind === 'manifest' && <p>Мест: {manifest.places.length} · Вложений: {manifest.shipmentCount}
+                {' · Брутто: '}{formatMass(manifest.grossWeightGrams)}</p>}
+              <ul>{confirmation.map(({ snapshot }) => <li key={snapshot.id}>
+                {documentTitle(snapshot)} · {snapshot.id} · версия {snapshot.version}
+              </li>)}</ul>
+              <div className="container-actions">
+                <button type="button" disabled={locked} onClick={() => void transfer()}>Подтвердить передачу</button>
+                <button type="button" disabled={locked} className="secondary" onClick={() => setConfirmation(undefined)}>
+                  Отмена
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
       <ul className="document-list">
         {view?.records.map(({ snapshot, current, printed, attempts }) => (
           <li key={`${snapshot.id}:${snapshot.version}`}>
             <button type="button" className="secondary" disabled={locked}
               aria-pressed={record?.snapshot === snapshot}
               onClick={() => select({ documentId: snapshot.id, version: snapshot.version })}>
-              {snapshot.kind === 'label' ? 'Ярлык' : 'Накладная ф. 23-а'} · {snapshot.id} · версия {snapshot.version}
+              {documentTitle(snapshot)} · {snapshot.id} · версия {snapshot.version}
             </button>
             <span>{!current ? 'Устарел' : printed ? 'Напечатан' : attempts.at(-1)?.status === 'failed'
               ? 'Ошибка печати' : 'Ожидает печати'}</span>
@@ -157,13 +190,14 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected }: {
                     return;
                   }
                   setView(result.value);
+                  onDocumentsChanged();
                   onCorrected();
                 });
               }}>Вернуть ёмкость на исправление</button>
             )}
           </div>
           {!record.current && <p role="status">Эта версия хранится в истории. Сформируйте актуальные документы после закрытия ёмкостей.</p>}
-          {pending && (
+          {pending && !transferred && (
             <fieldset className="print-actions" disabled={locked}>
               <legend>Результат попытки печати</legend>
               <div className="container-actions">
@@ -171,20 +205,14 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected }: {
                   <button type="button" className="secondary" key={outcome} onClick={() => void run(async () => {
                     const result = await service.finishPrint(pending.id, outcome);
                     await refresh();
+                    if (result.ok) onDocumentsChanged();
                     report(result.ok ? outcomeLabels[outcome] : errorMessage(result.error), !result.ok || outcome === 'failed');
                   })}>{outcomeLabels[outcome]}</button>
                 ))}
               </div>
             </fieldset>
           )}
-          {record.attempts.length > 0 && (
-            <details className="container-controls">
-              <summary>История попыток: {record.attempts.length}</summary>
-              <ol>{record.attempts.map(({ id, status }) => <li key={id}>
-                {status === 'pending' ? 'Результат не указан' : outcomeLabels[status]}
-              </li>)}</ol>
-            </details>
-          )}
+          <PrintHistory attempts={record.attempts} />
         </>
       )}
     </section>
