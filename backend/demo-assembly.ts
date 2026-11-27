@@ -3,6 +3,8 @@ import type { ShipmentSource } from '../common/assembly.ts';
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
 import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
+import { createIndexedDbAssemblyStore } from './indexeddb-assembly-store.ts';
+import type { IndexedDbAssemblyOptions } from './indexeddb-assembly-store.ts';
 import { createMockShipmentProvider } from './shipment-sources.ts';
 
 export function createDemoAssemblyState(): AssemblyState {
@@ -29,4 +31,8 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
     groupsByKind: new Map(Object.entries(demoAssembly.groupsByKind)),
     now: () => Date.parse(demoAssembly.now),
   });
+}
+
+export function createBrowserDemoAssemblyService(options?: IndexedDbAssemblyOptions) {
+  return createDemoAssemblyService(createIndexedDbAssemblyStore(createDemoAssemblyState(), options));
 }
