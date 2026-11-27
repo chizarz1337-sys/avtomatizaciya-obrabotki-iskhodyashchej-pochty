@@ -7,6 +7,7 @@ import type {
   Placement,
   PlacementError,
   PreparePlacementCommand,
+  RegisterShipmentResult,
   ShipmentCard,
   ShipmentGroup,
   SourceConflict,
@@ -51,6 +52,20 @@ function placementShipment(confirmed: ShipmentCard | undefined, resolved: Resolv
 export function createAssemblyService(options: AssemblyOptions): AssemblyService {
   const { providers, store, directionsByPostalCode, groupsByKind, now } = options;
 
+  function findByBarcode(barcode: string) {
+    return resolveShipment(providers, (provider) => provider.findByBarcode(barcode)).catch(() => undefined);
+  }
+
+  function validateFields(input: EditableShipmentFields) {
+    const fields = { kind: input.kind.trim(), destinationPostalCode: input.destinationPostalCode.trim(), weightGrams: input.weightGrams };
+    const group = groupsByKind.get(fields.kind);
+    const invalid: (keyof EditableShipmentFields)[] = [];
+    if (!group) invalid.push('kind');
+    if (!/^[0-9]{6}$/.test(fields.destinationPostalCode)) invalid.push('destinationPostalCode');
+    if (!Number.isSafeInteger(fields.weightGrams) || fields.weightGrams <= 0) invalid.push('weightGrams');
+    return { fields, group, invalid };
+  }
+
   function preparationIssue(shipment: ShipmentCard, resolved: ResolvedShipment) {
     const issue = shipmentReadinessIssue(shipment, resolved, now());
     if (issue) return issue;
@@ -74,7 +89,8 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     }
 
     const confirmed = state.confirmedShipments.find(({ id }) => id === command.shipmentId);
-    const shipment = placementShipment(confirmed, resolved);
+    const shipment = placementShipment(confirmed, resolved)
+      ?? state.registeredShipments?.find(({ id }) => id === command.shipmentId);
     if (!shipment) return { code: 'SHIPMENT_NOT_FOUND', shipmentId: command.shipmentId };
     if (shipment.revision !== command.shipmentRevision) return { code: 'STATE_CHANGED', entity: 'shipment' };
 
@@ -88,16 +104,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       return { code: 'STATE_CHANGED', entity: 'shipment' };
     }
 
-    const fields = {
-      kind: command.verified.kind.trim(),
-      destinationPostalCode: command.verified.destinationPostalCode.trim(),
-      weightGrams: command.verified.weightGrams,
-    };
-    const group = groupsByKind.get(fields.kind);
-    const invalid: (keyof EditableShipmentFields)[] = [];
-    if (!group) invalid.push('kind');
-    if (!/^[0-9]{6}$/.test(fields.destinationPostalCode)) invalid.push('destinationPostalCode');
-    if (!Number.isSafeInteger(fields.weightGrams) || fields.weightGrams <= 0) invalid.push('weightGrams');
+    const { fields, group, invalid } = validateFields(command.verified);
     if (invalid.length || !group) return { code: 'INVALID_FIELDS', fields: invalid };
 
     const directionId = directionsByPostalCode.get(fields.destinationPostalCode);
@@ -141,10 +148,12 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
 
       const [state, resolved] = await Promise.all([
         store.read(),
-        resolveShipment(providers, (provider) => provider.findByBarcode(barcode)),
+        findByBarcode(barcode),
       ]);
+      if (resolved === undefined) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
       const confirmed = state.confirmedShipments.find((shipment) => shipment.barcode === barcode);
-      const shipment = placementShipment(confirmed, resolved);
+      const shipment = placementShipment(confirmed, resolved)
+        ?? state.registeredShipments?.find((item) => item.barcode === barcode);
       if (shipment) {
         const issue = preparationIssue(shipment, resolved);
         if (shipment === resolved?.shipment) return { ok: true, value: { shipment, conflicts: resolved.conflicts, preparationIssue: issue } };
@@ -152,6 +161,32 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
         return { ok: true, value: { shipment, conflicts, preparationIssue: issue } };
       }
       return { ok: false, error: { code: 'SHIPMENT_NOT_FOUND', barcode } };
+    },
+
+    async registerShipment({ barcode: originalBarcode, fields: input, confirmed }) {
+      const barcode = normalizeBarcode(originalBarcode);
+      if (!barcode) return { ok: false, error: { code: 'INVALID_BARCODE' } };
+      if (!confirmed) return { ok: false, error: { code: 'CONFIRMATION_REQUIRED' } };
+      const { fields, invalid } = validateFields(input);
+      if (invalid.length) return { ok: false, error: { code: 'INVALID_FIELDS', fields: invalid } };
+      const resolved = await findByBarcode(barcode);
+      if (resolved === undefined) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
+
+      return store.update<RegisterShipmentResult>((state) => {
+        const registered = state.registeredShipments ?? [];
+        const existing = state.confirmedShipments.find((item) => item.barcode === barcode)
+          ?? resolved?.shipment ?? registered.find((item) => item.barcode === barcode);
+        if (existing) return { result: { ok: true, value: { shipment: existing, created: false } } };
+
+        const shipment: ShipmentCard = {
+          id: `manual:${barcode}`, barcode, revision: 1, type: 'unverified', sources: ['manual'],
+          fields, storageEndsAt: null, manualRegistration: { originalBarcode, confirmedAt: new Date(now()).toISOString() },
+        };
+        return {
+          result: { ok: true, value: { shipment, created: true } },
+          nextState: { ...state, registeredShipments: [...registered, shipment] },
+        };
+      });
     },
 
     async preparePlacement(command) {

@@ -1,5 +1,4 @@
 import { demoAssembly, demoContainerModels } from '../common/assembly.fixtures.ts';
-import type { ShipmentSource } from '../common/assembly.ts';
 import type { SourceShipment } from './shipment-sources.ts';
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
@@ -38,7 +37,7 @@ export function createDemoAssemblyState(): AssemblyState {
 }
 
 export function createDemoAssemblyService(store: AssemblyStore = createMemoryAssemblyStore(createDemoAssemblyState())) {
-  const sources: readonly ShipmentSource[] = ['registration', 'incoming'];
+  const sources: readonly SourceShipment['source'][] = ['registration', 'incoming'];
   const providers = sources.map((source) => {
     const records: SourceShipment[] = demoAssembly.shipments
       .filter((shipment) => shipment.sources.some((value) => value === source))

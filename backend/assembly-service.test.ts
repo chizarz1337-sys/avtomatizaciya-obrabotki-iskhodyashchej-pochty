@@ -165,6 +165,40 @@ async function findShipment(service: AssemblyService, barcode: string) {
   return found.value.shipment;
 }
 
+test('ручная регистрация требует подтверждения и успешного поиска по источникам', async () => {
+  let unavailable = true;
+  let source: SourceShipment | null = null;
+  const store = createMemoryAssemblyStore(createDemoAssemblyState());
+  const service = createAssemblyService({
+    providers: [{
+      findByBarcode: async () => { if (unavailable) throw new Error('Offline'); return source; },
+      findById: async () => source,
+    }], store, directionsByPostalCode: new Map([['000201', 'demo-south']]),
+    groupsByKind: new Map([['Посылка', 'ПО']]), now: () => Date.parse(demoAssembly.now),
+  });
+  const barcode = 'I000000000099';
+  const fields = { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 210 };
+  assert.deepEqual(await service.registerShipment({ barcode, fields, confirmed: false }),
+    { ok: false, error: { code: 'CONFIRMATION_REQUIRED' } });
+  assert.deepEqual(await service.lookupShipment({ barcode }), { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } });
+  assert.deepEqual(await service.registerShipment({ barcode, fields, confirmed: true }),
+    { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } });
+  assert.equal((await store.read()).registeredShipments, undefined);
+
+  unavailable = false;
+  const created = await service.registerShipment({ barcode, fields, confirmed: true });
+  assert.ok(created.ok && created.value.created);
+  source = { id: 'source-id', barcode, revision: 1, source: 'registration', type: 'accepted', readiness: 'ready',
+    storageEndsAt: null, fields: { ...fields, weightGrams: 220 } };
+  const found = await findShipment(service, barcode);
+  assert.equal(found.id, source.id);
+  assert.ok((await service.preparePlacement(placementCommand(found))).ok);
+  const duplicate = await service.registerShipment({ barcode, fields, confirmed: true });
+  assert.ok(duplicate.ok && !duplicate.value.created);
+  assert.equal(duplicate.value.shipment.id, source.id);
+  assert.equal((await store.read()).registeredShipments?.[0].fields.weightGrams, 210);
+});
+
 for (const example of assemblyExamples) {
   test(`сценарий сборки для ШИ ${example.barcode}`, async () => {
     const store = createMemoryAssemblyStore(createDemoAssemblyState());

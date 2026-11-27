@@ -7,6 +7,7 @@ export interface AssemblyState {
   placements: readonly Placement[];
   confirmedShipments: readonly ShipmentCard[];
   // Existing IndexedDB snapshots omit these collections.
+  registeredShipments?: readonly ShipmentCard[];
   documents?: readonly DispatchDocument[];
   printAttempts?: readonly PrintAttempt[];
   transfers?: readonly TransferReceipt[];

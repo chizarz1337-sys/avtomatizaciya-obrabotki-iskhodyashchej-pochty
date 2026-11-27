@@ -11,6 +11,7 @@ import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
 import { ArchivePanel } from './archive-panel.tsx';
+import { ManualRegistrationForm } from './manual-registration-form.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, openingForShipment } from './container-controls.tsx';
 
@@ -29,10 +30,12 @@ function draftFromCard(card: Card): ShipmentDraft {
 export function AssemblyWorkspace() {
   const [barcode, setBarcode] = useState('');
   const [card, setCard] = useState<Card>();
+  const [unknownBarcode, setUnknownBarcode] = useState<string>();
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [draft, setDraft] = useState<ShipmentDraft>({ kind: '', destinationPostalCode: '', weightGrams: '' });
   const [offer, setOffer] = useState<Offer>();
   const [overflow, setOverflow] = useState<PreparePlacementCommand>();
-  const [busy, setBusy] = useState<'lookup' | 'prepare' | 'confirm' | 'container'>();
+  const [busy, setBusy] = useState<'lookup' | 'registration' | 'prepare' | 'confirm' | 'container'>();
   const [notice, setNotice] = useState<Notice>();
   const [batchNotice, setBatchNotice] = useState<Notice>();
   const [archiveRevision, setArchiveRevision] = useState(0);
@@ -59,7 +62,10 @@ export function AssemblyWorkspace() {
   }, []);
 
   useEffect(() => { void refreshBatch(); }, [refreshBatch]);
-  useEffect(() => { if (card) firstField.current?.focus(); }, [card]);
+  useEffect(() => {
+    if (card?.shipment.type === 'unverified') scanInput.current?.focus();
+    else if (card) firstField.current?.focus();
+  }, [card]);
   useEffect(() => { if (offer && !busy) confirmButton.current?.focus(); }, [offer, busy]);
 
   const fail = (text: string) => setNotice({ tone: 'error', text });
@@ -92,6 +98,8 @@ export function AssemblyWorkspace() {
     const id = ++requestId.current;
     setBusy('lookup');
     setCard(undefined);
+    setUnknownBarcode(undefined);
+    setRegistrationOpen(false);
     setOffer(undefined);
     setOverflow(undefined);
     setNotice(undefined);
@@ -99,6 +107,10 @@ export function AssemblyWorkspace() {
       const result = await service.lookupShipment({ barcode });
       if (id !== requestId.current) return;
       if (!result.ok) {
+        if (result.error.code === 'SHIPMENT_NOT_FOUND') {
+          setUnknownBarcode(result.error.barcode);
+          setRegistrationOpen(true);
+        }
         fail(shipmentError(result.error));
         return;
       }
@@ -109,6 +121,36 @@ export function AssemblyWorkspace() {
       if (id === requestId.current) fail(storageError);
     } finally {
       if (id === requestId.current) setBusy(undefined);
+    }
+  }
+
+  async function registerShipment(fields: EditableShipmentFields, confirmed: boolean) {
+    if (!unknownBarcode || busy || writing.current) return;
+    writing.current = true;
+    setBusy('registration');
+    setNotice(undefined);
+    try {
+      const registration = await service.registerShipment({ barcode, fields, confirmed });
+      if (!registration.ok) {
+        fail(shipmentError(registration.error));
+        return;
+      }
+      const { shipment, created } = registration.value;
+      setBarcode(shipment.barcode);
+      setUnknownBarcode(undefined);
+      setNotice({ tone: 'success', text: created ? 'Карточка зарегистрирована.' : 'Карточка уже существует.' });
+      const found = await service.lookupShipment({ barcode: shipment.barcode });
+      if (!found.ok) {
+        fail(`Карточка уже сохранена. ${shipmentError(found.error)}`);
+        return;
+      }
+      setCard(found.value);
+      setDraft(draftFromCard(found.value));
+    } catch {
+      fail(storageError);
+    } finally {
+      writing.current = false;
+      setBusy(undefined);
     }
   }
 
@@ -133,7 +175,7 @@ export function AssemblyWorkspace() {
 
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!card || busy || writing.current) return;
+    if (!card || card.shipment.type === 'unverified' || busy || writing.current) return;
     const id = ++requestId.current;
     setOffer(undefined);
     setOverflow(undefined);
@@ -228,7 +270,7 @@ export function AssemblyWorkspace() {
   }
 
   const opening = overflow && openingForShipment(overflow.verified);
-  const scanLocked = busy === 'confirm' || busy === 'container';
+  const scanLocked = busy === 'confirm' || busy === 'container' || busy === 'registration';
   const openContainer = (input: Omit<OpenContainerCommand, 'batchId'>) =>
     void runContainerAction(() => service.openContainer({ ...batchQuery, ...input }), 'Новая ёмкость открыта.');
 
@@ -253,6 +295,7 @@ export function AssemblyWorkspace() {
                     setBarcode(event.target.value);
                     setBusy(undefined);
                     setCard(undefined);
+                    setUnknownBarcode(undefined);
                     setOffer(undefined);
                     setOverflow(undefined);
                     setNotice(undefined);
@@ -262,6 +305,14 @@ export function AssemblyWorkspace() {
             </form>
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
             {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
+            {unknownBarcode && <>
+              <div hidden={!registrationOpen}>
+                <ManualRegistrationForm key={unknownBarcode} busy={busy === 'registration'}
+                  onSave={(fields, confirmed) => void registerShipment(fields, confirmed)}
+                  onCancel={() => { setRegistrationOpen(false); setNotice(undefined); scanInput.current?.focus(); }} />
+              </div>
+              {!registrationOpen && <button type="button" onClick={() => setRegistrationOpen(true)}>Ручная регистрация</button>}
+            </>}
             {card && (
               <div className="details">
                 <h3>{typeLabels[card.shipment.type]} отправление</h3>
@@ -286,7 +337,7 @@ export function AssemblyWorkspace() {
                   </div>
                 )}
                 <form onSubmit={prepare}>
-                  <fieldset disabled={busy !== undefined}>
+                  <fieldset disabled={busy !== undefined || card.shipment.type === 'unverified'}>
                     <div className="fields">
                       {editableFields.map((field) => (
                         <label key={field}>{fieldLabels[field]}

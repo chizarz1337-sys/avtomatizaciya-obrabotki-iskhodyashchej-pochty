@@ -1,6 +1,6 @@
 import type { DispatchService } from './documents.ts';
 
-export type ShipmentSource = 'registration' | 'incoming';
+export type ShipmentSource = 'registration' | 'incoming' | 'manual';
 export type ShipmentType = 'accepted' | 'forwarded' | 'returned';
 export type ShipmentReadinessStatus = 'ready' | 'not-ready' | 'cancelled';
 export type ShipmentGroup = 'ПК' | 'ПО' | 'EMS';
@@ -26,12 +26,13 @@ export interface ShipmentCard {
   id: string;
   barcode: string;
   revision: number;
-  type: ShipmentType;
+  type: ShipmentType | 'unverified';
   sources: readonly ShipmentSource[];
   dataset?: 'synthetic-import';
   fields: { [Field in keyof EditableShipmentFields]: EditableShipmentFields[Field] | null };
   storageEndsAt: string | null;
   incomingOperation?: IncomingOperation | null;
+  manualRegistration?: { originalBarcode: string; confirmedAt: string };
 }
 
 export interface SourceConflict {
@@ -83,6 +84,11 @@ export interface GetBatchCommand {
 
 export interface LookupShipmentCommand {
   barcode: string;
+}
+
+export interface RegisterShipmentCommand extends LookupShipmentCommand {
+  fields: EditableShipmentFields;
+  confirmed: boolean;
 }
 
 export interface PreparePlacementCommand {
@@ -155,13 +161,20 @@ export type GetBatchResult = Result<BatchSnapshot, { code: 'BATCH_NOT_FOUND'; ba
 
 export type LookupError =
   | { code: 'INVALID_BARCODE' }
+  | { code: 'SOURCE_UNAVAILABLE' }
   | { code: 'SHIPMENT_NOT_FOUND'; barcode: string };
+
+export type RegisterShipmentError = Exclude<LookupError, { code: 'SHIPMENT_NOT_FOUND' }>
+  | { code: 'CONFIRMATION_REQUIRED' }
+  | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields)[] };
+
+export type RegisterShipmentResult = Result<{ shipment: ShipmentCard; created: boolean }, RegisterShipmentError>;
 
 export type PlacementError =
   | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
   | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields)[] }
   | { code: 'SOURCE_CONFLICT'; conflicts: readonly SourceConflict[] }
-  | { code: 'NOT_READY'; reason: 'STORAGE_ACTIVE' | 'STORAGE_END_UNKNOWN' | 'SOURCE_NOT_READY' | 'OPERATION_CANCELLED' | 'INCOMING_OPERATION_REQUIRED' }
+  | { code: 'NOT_READY'; reason: 'STORAGE_ACTIVE' | 'STORAGE_END_UNKNOWN' | 'SOURCE_NOT_READY' | 'OPERATION_CANCELLED' | 'INCOMING_OPERATION_REQUIRED' | 'MANUAL_REGISTRATION_UNVERIFIED' }
   | { code: 'BATCH_NOT_OPEN'; batchId: string }
   | { code: 'ROUTE_NOT_FOUND'; destinationPostalCode: string }
   | { code: 'ALREADY_PLACED'; placement: Placement }
@@ -197,6 +210,7 @@ export interface AssemblyService extends DispatchService {
   closeContainer(command: CloseContainerCommand): Promise<ContainerOperationResult>;
   getBatch(command: GetBatchCommand): Promise<GetBatchResult>;
   lookupShipment(command: LookupShipmentCommand): Promise<LookupShipmentResult>;
+  registerShipment(command: RegisterShipmentCommand): Promise<RegisterShipmentResult>;
   preparePlacement(command: PreparePlacementCommand): Promise<PreparePlacementResult>;
   confirmPlacement(command: ConfirmPlacementCommand): Promise<ConfirmPlacementResult>;
 }

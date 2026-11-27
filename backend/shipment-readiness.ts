@@ -18,6 +18,7 @@ export function shipmentReadinessIssue(
   resolved: ResolvedShipment,
   now: number,
 ): ReadinessIssue | undefined {
+  if (shipment.type === 'unverified') return { code: 'NOT_READY', reason: 'MANUAL_REGISTRATION_UNVERIFIED' };
   const conflicts = resolved?.conflicts.filter(({ field }) =>
     field === 'type' || field === 'storageEndsAt' || field === 'readiness',
   );

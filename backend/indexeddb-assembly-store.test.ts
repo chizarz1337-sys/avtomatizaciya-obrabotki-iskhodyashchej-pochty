@@ -26,6 +26,36 @@ async function prepareLetter(service: AssemblyService): Promise<ConfirmPlacement
   };
 }
 
+test('сохраняет одну ручную регистрацию при повторах из двух вкладок', async () => {
+  const options = { factory: new IDBFactory() };
+  const [first, second] = [createBrowserDemoAssemblyService(options), createBrowserDemoAssemblyService(options)];
+  const originalBarcode = ' in000000000099 ';
+  const fields = { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 210 };
+  const init = { barcode: originalBarcode, fields, confirmed: true };
+  const results = await Promise.all([first.registerShipment(init), second.registerShipment(init)]);
+  assert.ok(results[0].ok && results[1].ok);
+  assert.equal(results.filter((result) => result.ok && result.value.created).length, 1);
+  assert.equal(results[0].value.shipment.id, results[1].value.shipment.id);
+
+  const reopened = createBrowserDemoAssemblyService(options);
+  const found = await reopened.lookupShipment({ barcode: 'IN000000000099' });
+  assert.ok(found.ok);
+  const { shipment, preparationIssue } = found.value;
+  assert.deepEqual(shipment.sources, ['manual']);
+  assert.equal(shipment.manualRegistration?.originalBarcode, originalBarcode);
+  assert.deepEqual(shipment.fields, fields);
+  assert.deepEqual(preparationIssue, { code: 'NOT_READY', reason: 'MANUAL_REGISTRATION_UNVERIFIED' });
+
+  const placement = { batchId: demoAssembly.batchId, shipmentId: shipment.id, shipmentRevision: shipment.revision, verified: fields };
+  assert.deepEqual(await reopened.preparePlacement(placement), { ok: false, error: preparationIssue });
+  assert.deepEqual(await reopened.confirmPlacement({ ...placement, containerId: demoAssembly.containers[1].id, containerRevision: 1 }),
+    { ok: false, error: preparationIssue });
+  const state = await createIndexedDbAssemblyStore(createDemoAssemblyState(), options).read();
+  assert.equal(state.registeredShipments?.length, 1);
+  assert.deepEqual(state.placements, demoAssembly.placements);
+  assert.deepEqual(state.containers, demoAssembly.containers);
+});
+
 test('новый экземпляр сервиса открывает сохранённую партию без повторного заполнения', async () => {
   const options = { factory: new IDBFactory() };
   const service = createBrowserDemoAssemblyService(options);

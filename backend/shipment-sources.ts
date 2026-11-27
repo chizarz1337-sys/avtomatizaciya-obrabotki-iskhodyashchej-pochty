@@ -1,7 +1,8 @@
-import type { ShipmentCard, ShipmentReadinessStatus, ShipmentSource, SourceConflict } from '../common/assembly.ts';
+import type { ShipmentCard, ShipmentReadinessStatus, ShipmentSource, ShipmentType, SourceConflict } from '../common/assembly.ts';
 
-export type SourceShipment = Omit<ShipmentCard, 'sources'> & {
-  source: ShipmentSource;
+export type SourceShipment = Omit<ShipmentCard, 'sources' | 'type' | 'manualRegistration'> & {
+  source: Exclude<ShipmentSource, 'manual'>;
+  type: ShipmentType;
   readiness?: ShipmentReadinessStatus;
 };
 
