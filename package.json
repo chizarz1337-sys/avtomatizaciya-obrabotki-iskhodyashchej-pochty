@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "import:shipments": "node backend/import/run-import.ts"
   },
   "dependencies": {
     "react": "^19.2.0",
