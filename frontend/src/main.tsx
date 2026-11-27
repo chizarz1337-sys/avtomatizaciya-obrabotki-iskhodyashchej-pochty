@@ -1,14 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AssemblyWorkspace } from './assembly-workspace.tsx';
 import './styles.css';
-
-function App() {
-  return (
-    <main>
-      <h1>Исходящая почта</h1>
-    </main>
-  );
-}
 
 const root = document.getElementById('root');
 
@@ -18,6 +11,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <AssemblyWorkspace />
   </StrictMode>,
 );

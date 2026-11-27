@@ -1,0 +1,34 @@
+import type { EditableShipmentFields, LookupError, PlacementError } from '../../common/assembly.ts';
+import { demoAssembly } from '../../common/assembly.fixtures.ts';
+
+export const sourceLabels = { registration: 'Регистрация', incoming: 'Входящая почта' };
+export const typeLabels = { accepted: 'Принятое', forwarded: 'Досылаемое', returned: 'Возвращаемое' };
+export const fieldLabels = {
+  kind: 'Вид отправления', destinationPostalCode: 'Индекс назначения', weightGrams: 'Масса, г',
+  type: 'Тип отправления', storageEndsAt: 'Срок хранения',
+};
+
+const number = new Intl.NumberFormat('ru-RU');
+export const formatMass = (grams: number) => `${number.format(grams)} г`;
+export const formatPercent = (percent: number) => `${number.format(percent)}%`;
+export const directionName = (id: string) => demoAssembly.directions.find((item) => item.id === id)?.name ?? id;
+export const storageError = 'Не удалось обратиться к хранилищу. Повторите действие.';
+
+export function shipmentError(error: LookupError | PlacementError): string {
+  switch (error.code) {
+    case 'INVALID_BARCODE': return 'Неверный формат ШИ. Проверьте номер и повторите ввод.';
+    case 'SHIPMENT_NOT_FOUND': return 'Отправление не найдено. Проверьте ШИ и повторите поиск.';
+    case 'INVALID_FIELDS': return 'Проверьте поля: ' + error.fields.map((field) => fieldLabels[field]).join(', ') + '.';
+    case 'SOURCE_CONFLICT': return 'В источниках расходятся тип отправления или срок хранения. Уточните данные перед вложением.';
+    case 'NOT_READY': return error.reason === 'STORAGE_ACTIVE'
+      ? 'Срок хранения ещё не истёк.' : 'Срок хранения неизвестен. Уточните данные.';
+    case 'BATCH_NOT_OPEN': return 'Партия закрыта или отсутствует.';
+    case 'ROUTE_NOT_FOUND': return `Для индекса ${error.destinationPostalCode} нет направления.`;
+    case 'ALREADY_PLACED': return `Отправление уже вложено в ёмкость ${error.placement.containerId}.`;
+    case 'NO_COMPATIBLE_CONTAINER': return `Нет открытой совместимой ёмкости: ${directionName(error.directionId)}.`;
+    case 'CAPACITY_EXCEEDED': return `Переполнение ёмкости ${error.containerId}: ${formatMass(error.projectedGrossWeightGrams)} при лимите ${formatMass(error.maxGrossWeightGrams)}.`;
+    case 'STATE_CHANGED': return 'Карточка или ёмкость изменились. Проверьте данные и повторите подбор.';
+  }
+}
+
+export type ShipmentDraft = Record<keyof EditableShipmentFields, string>;
