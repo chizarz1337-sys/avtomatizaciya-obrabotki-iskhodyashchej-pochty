@@ -5,8 +5,14 @@ export const sourceLabels = { registration: 'Регистрация', incoming: 
 export const typeLabels = { accepted: 'Принятое', forwarded: 'Досылаемое', returned: 'Возвращаемое' };
 export const fieldLabels = {
   kind: 'Вид отправления', destinationPostalCode: 'Индекс назначения', weightGrams: 'Масса, г',
-  type: 'Тип отправления', storageEndsAt: 'Срок хранения',
+  type: 'Тип отправления', storageEndsAt: 'Срок хранения', readiness: 'Готовность к отправке',
 };
+
+export function formatReadiness(value: string | number | null) {
+  if (value === 'ready') return 'готово';
+  if (value === 'not-ready') return 'не готово';
+  return value ?? 'нет данных';
+}
 
 const number = new Intl.NumberFormat('ru-RU');
 export const formatMass = (grams: number) => `${number.format(grams)} г`;
@@ -19,9 +25,14 @@ export function shipmentError(error: LookupError | PlacementError): string {
     case 'INVALID_BARCODE': return 'Неверный формат ШИ. Проверьте номер и повторите ввод.';
     case 'SHIPMENT_NOT_FOUND': return 'Отправление не найдено. Проверьте ШИ и повторите поиск.';
     case 'INVALID_FIELDS': return 'Проверьте поля: ' + error.fields.map((field) => fieldLabels[field]).join(', ') + '.';
-    case 'SOURCE_CONFLICT': return 'В источниках расходятся тип отправления или срок хранения. Уточните данные перед вложением.';
-    case 'NOT_READY': return error.reason === 'STORAGE_ACTIVE'
-      ? 'Срок хранения ещё не истёк.' : 'Срок хранения неизвестен. Уточните данные.';
+    case 'SOURCE_CONFLICT': return 'В источниках расходятся данные о готовности. Уточните их перед вложением.';
+    case 'NOT_READY':
+      switch (error.reason) {
+        case 'STORAGE_ACTIVE': return 'Срок хранения ещё не истёк.';
+        case 'STORAGE_END_UNKNOWN': return 'Срок хранения неизвестен. Уточните данные.';
+        case 'SOURCE_NOT_READY': return 'Источник сообщает, что отправление не готово.';
+        case 'OPERATION_CANCELLED': return 'Операция отменена. Подтверждённого основания для отправки нет.';
+      }
     case 'BATCH_NOT_OPEN': return 'Партия закрыта или отсутствует.';
     case 'ROUTE_NOT_FOUND': return `Для индекса ${error.destinationPostalCode} нет направления.`;
     case 'ALREADY_PLACED': return `Отправление уже вложено в ёмкость ${error.placement.containerId}.`;

@@ -18,6 +18,7 @@ import { createDispatchService } from './dispatch-service.ts';
 import type { DispatchSettings } from './dispatch-snapshot.ts';
 import { normalizeBarcode, resolveShipment } from './shipment-sources.ts';
 import type { ShipmentProvider } from './shipment-sources.ts';
+import { shipmentReadinessIssue } from './shipment-readiness.ts';
 
 interface AssemblyOptions {
   providers: readonly ShipmentProvider[];
@@ -42,17 +43,10 @@ type ResolvedShipment = Awaited<ReturnType<typeof resolveShipment>>;
 export function createAssemblyService(options: AssemblyOptions): AssemblyService {
   const { providers, store, directionsByPostalCode, groupsByKind, now } = options;
 
-  function storageIssue(shipment: ShipmentCard): Extract<PlacementError, { code: 'NOT_READY' }> | undefined {
-    if (shipment.type !== 'accepted') return;
-    const storageEnd = shipment.storageEndsAt === null ? NaN : Date.parse(shipment.storageEndsAt);
-    if (!Number.isFinite(storageEnd)) return { code: 'NOT_READY', reason: 'STORAGE_END_UNKNOWN' };
-    if (storageEnd > now()) return { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' };
-  }
-
-  function preparationIssue(shipment: ShipmentCard) {
-    if (shipment.dataset !== 'synthetic-import') return;
-    const issue = storageIssue(shipment);
+  function preparationIssue(shipment: ShipmentCard, resolved: ResolvedShipment) {
+    const issue = shipmentReadinessIssue(shipment, resolved, now());
     if (issue) return issue;
+    if (shipment.dataset !== 'synthetic-import') return;
     const destinationPostalCode = shipment.fields.destinationPostalCode;
     if (destinationPostalCode && !directionsByPostalCode.has(destinationPostalCode)) {
       return { code: 'ROUTE_NOT_FOUND' as const, destinationPostalCode };
@@ -76,12 +70,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     if (!shipment) return { code: 'SHIPMENT_NOT_FOUND', shipmentId: command.shipmentId };
     if (shipment.revision !== command.shipmentRevision) return { code: 'STATE_CHANGED', entity: 'shipment' };
 
-    const blockingConflicts = (resolved?.conflicts ?? []).filter(
-      ({ field }) => field === 'type' || field === 'storageEndsAt',
-    );
-    if (blockingConflicts.length) return { code: 'SOURCE_CONFLICT', conflicts: blockingConflicts };
-
-    const issue = storageIssue(shipment);
+    const issue = shipmentReadinessIssue(shipment, resolved, now());
     if (issue) return issue;
 
     const fields = {
@@ -141,10 +130,14 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       ]);
       const confirmed = state.confirmedShipments.find((shipment) => shipment.barcode === barcode);
       if (confirmed) {
-        const conflicts: readonly SourceConflict[] = [];
-        return { ok: true, value: { shipment: confirmed, conflicts, preparationIssue: preparationIssue(confirmed) } };
+        const issue = preparationIssue(confirmed, resolved);
+        const conflicts: readonly SourceConflict[] = issue?.code === 'SOURCE_CONFLICT' ? issue.conflicts : [];
+        return { ok: true, value: { shipment: confirmed, conflicts, preparationIssue: issue } };
       }
-      if (resolved) return { ok: true, value: { ...resolved, preparationIssue: preparationIssue(resolved.shipment) } };
+      if (resolved) {
+        const { shipment, conflicts } = resolved;
+        return { ok: true, value: { shipment, conflicts, preparationIssue: preparationIssue(shipment, resolved) } };
+      }
       return { ok: false, error: { code: 'SHIPMENT_NOT_FOUND', barcode } };
     },
 

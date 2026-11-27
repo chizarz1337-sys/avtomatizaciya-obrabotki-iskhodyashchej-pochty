@@ -5,7 +5,8 @@ import type { AssemblyService, PreparePlacementCommand, ShipmentCard } from '../
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
 import { createDemoAssemblyService, createDemoAssemblyState } from './demo-assembly.ts';
-import { normalizeBarcode } from './shipment-sources.ts';
+import { createMockShipmentProvider, normalizeBarcode } from './shipment-sources.ts';
+import type { SourceShipment } from './shipment-sources.ts';
 
 function placementCommand(shipment: ShipmentCard): PreparePlacementCommand {
   const { kind, destinationPostalCode, weightGrams } = shipment.fields;
@@ -17,6 +18,75 @@ function placementCommand(shipment: ShipmentCard): PreparePlacementCommand {
     verified: { kind, destinationPostalCode, weightGrams },
   };
 }
+
+test('готовность учитывает границу срока, полное время и независимое основание', async () => {
+  const at = Date.parse(demoAssembly.now);
+  const source = {
+    id: 'readiness-test', barcode: 'I000000000008', revision: 1, type: 'accepted', source: 'registration',
+    fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 100 }, storageEndsAt: demoAssembly.now,
+  } satisfies SourceShipment;
+  const examples = [
+    { time: at - 1, reason: 'STORAGE_ACTIVE' },
+    { time: at },
+    { time: at + 1 },
+    { time: at, record: { storageEndsAt: '2026-11-27' }, reason: 'STORAGE_END_UNKNOWN' },
+    { time: at, record: { storageEndsAt: '2026-02-30T12:00:00+03:00' }, reason: 'STORAGE_END_UNKNOWN' },
+    { time: at, record: { readiness: 'cancelled' }, reason: 'OPERATION_CANCELLED' },
+    { time: at, record: { readiness: 'cancelled' }, other: { readiness: 'ready', storageEndsAt: null } },
+  ] satisfies readonly { time: number; record?: Partial<SourceShipment>; other?: Partial<SourceShipment>; reason?: string }[];
+
+  for (const example of examples) {
+    const registration = createMockShipmentProvider([{ ...source, ...example.record }]);
+    const incoming = createMockShipmentProvider(example.other ? [{ ...source, source: 'incoming', ...example.other }] : []);
+    const service = createAssemblyService({
+      providers: [registration, incoming], store: createMemoryAssemblyStore(createDemoAssemblyState()),
+      directionsByPostalCode: new Map([['000201', 'demo-south']]), groupsByKind: new Map([['Посылка', 'ПО']]),
+      now: () => example.time,
+    });
+    const shipment = await findShipment(service, source.barcode);
+    const prepared = await service.preparePlacement(placementCommand(shipment));
+    if (example.reason) assert.deepEqual(prepared, { ok: false, error: { code: 'NOT_READY', reason: example.reason } });
+    else assert.ok(prepared.ok, JSON.stringify(prepared));
+  }
+});
+
+test('перечитывает оба источника перед подтверждением и не записывает отказ', async () => {
+  let primary: SourceShipment = {
+    id: 'readiness-test', barcode: 'I000000000009', revision: 1, type: 'accepted', source: 'registration',
+    fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 100 }, storageEndsAt: null, readiness: 'ready',
+  };
+  let secondary: SourceShipment | null = null;
+  const store = createMemoryAssemblyStore(createDemoAssemblyState());
+  const service = createAssemblyService({
+    providers: [
+      { findByBarcode: async () => primary, findById: async () => primary },
+      { findByBarcode: async () => secondary, findById: async () => secondary },
+    ], store, directionsByPostalCode: new Map([['000201', 'demo-south']]), groupsByKind: new Map([['Посылка', 'ПО']]),
+    now: () => Date.parse(demoAssembly.now),
+  });
+
+  const before = await store.read();
+  const command = placementCommand(await findShipment(service, primary.barcode));
+  const prepared = await service.preparePlacement(command);
+  assert.ok(prepared.ok, JSON.stringify(prepared));
+  const { id, revision } = prepared.value.container;
+  const confirmation = { ...command, containerId: id, containerRevision: revision };
+  secondary = { ...primary, source: 'incoming', readiness: 'not-ready' };
+  const disputed = await service.confirmPlacement(confirmation);
+  const expectedConflict = { field: 'readiness', values: [
+    { source: 'registration', value: 'ready' }, { source: 'incoming', value: 'not-ready' },
+  ] };
+  assert.deepEqual(disputed, { ok: false, error: { code: 'SOURCE_CONFLICT', conflicts: [expectedConflict] } });
+  const lookup = await service.lookupShipment({ barcode: primary.barcode });
+  assert.ok(lookup.ok);
+  assert.deepEqual(lookup.value.conflicts, [expectedConflict]);
+  secondary = null;
+  primary = { ...primary, readiness: 'cancelled' };
+  assert.deepEqual(await service.confirmPlacement(confirmation), {
+    ok: false, error: { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' },
+  });
+  assert.deepEqual(await store.read(), before);
+});
 
 async function findShipment(service: AssemblyService, barcode: string) {
   const found = await service.lookupShipment({ barcode });

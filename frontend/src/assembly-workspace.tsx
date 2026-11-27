@@ -6,7 +6,7 @@ import type {
   LookupShipmentResult, OpenContainerCommand, PreparePlacementCommand,
 } from '../../common/assembly.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
-import { directionName, fieldLabels, formatMass, shipmentError, sourceLabels, storageError, typeLabels } from './assembly-display.ts';
+import { directionName, fieldLabels, formatMass, formatReadiness, shipmentError, sourceLabels, storageError, typeLabels } from './assembly-display.ts';
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
@@ -114,7 +114,8 @@ export function AssemblyWorkspace() {
       if (needsContainer) setOverflow(command);
       fail(shipmentError(result.error) + (needsContainer && !openingForShipment(command.verified)
         ? ' Ни одна учебная модель не вмещает отправление. Проверьте массу.' : ''));
-      if (result.error.code === 'STATE_CHANGED' && card) await reloadCard(card, id);
+      if (card && (result.error.code === 'STATE_CHANGED' || result.error.code === 'SOURCE_CONFLICT'
+        || result.error.code === 'NOT_READY')) await reloadCard(card, id);
       return false;
     }
     const { container, projectedGrossWeightGrams } = result.value;
@@ -167,6 +168,7 @@ export function AssemblyWorkspace() {
             setNotice({ tone: 'info', text: 'Предложение обновлено. Проверьте ёмкость перед подтверждением.' });
           }
         }
+        if (result.error.code === 'SOURCE_CONFLICT' || result.error.code === 'NOT_READY') await reloadCard(card, id);
         if (result.error.code === 'ALREADY_PLACED') void refreshBatch();
       }
     } catch {
@@ -258,7 +260,7 @@ export function AssemblyWorkspace() {
                 <p className="muted">{card.shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
                 {card.shipment.dataset === 'synthetic-import' &&
                   <p className="muted">Источник данных: синтетический набор для демо.</p>}
-                {card.preparationIssue && (card.preparationIssue.code === 'NOT_READY'
+                {card.preparationIssue && (card.preparationIssue.code !== 'ROUTE_NOT_FOUND'
                   || draft.destinationPostalCode.trim() === card.preparationIssue.destinationPostalCode) && (
                   <p className="notice info" role="status">{shipmentError(card.preparationIssue)}</p>
                 )}
@@ -267,7 +269,7 @@ export function AssemblyWorkspace() {
                     <strong>Расхождения в данных</strong>
                     <ul>{card.conflicts.map(({ field, values }) => (
                       <li key={field}>{fieldLabels[field]}: {values.map(({ source, value }) =>
-                        `${sourceLabels[source]} — ${value ?? 'нет данных'}`).join('; ')}</li>
+                        `${sourceLabels[source]} — ${field === 'readiness' ? formatReadiness(value) : value ?? 'нет данных'}`).join('; ')}</li>
                     ))}</ul>
                   </div>
                 )}

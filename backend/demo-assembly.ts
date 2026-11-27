@@ -9,6 +9,25 @@ import type { IndexedDbAssemblyOptions } from './indexeddb-assembly-store.ts';
 import { createMockShipmentProvider } from './shipment-sources.ts';
 import { syntheticImportShipments } from './import/shipment-import.fixtures.ts';
 
+const readinessExamples = [
+  { suffix: '008', source: 'registration', storageEndsAt: demoAssembly.now },
+  { suffix: '009', source: 'registration', readiness: 'ready' },
+  { suffix: '010', source: 'registration', readiness: 'ready' },
+  { suffix: '010', source: 'incoming', readiness: 'not-ready' },
+  { suffix: '011', source: 'registration', readiness: 'cancelled', storageEndsAt: demoAssembly.now },
+] satisfies readonly (Pick<SourceShipment, 'source' | 'readiness'> & { suffix: string; storageEndsAt?: string })[];
+
+const demoReadinessShipments = readinessExamples.map(({ suffix, source, readiness, storageEndsAt }): SourceShipment => ({
+  id: `demo-readiness-${suffix}`,
+  barcode: `I000000000${suffix}`,
+  revision: 1,
+  type: 'accepted',
+  source,
+  readiness,
+  fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 100 },
+  storageEndsAt: storageEndsAt ?? null,
+}));
+
 export function createDemoAssemblyState(): AssemblyState {
   return structuredClone({
     batches: [{ id: demoAssembly.batchId, status: 'open' }],
@@ -32,6 +51,7 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
     for (const record of syntheticImportShipments) {
       if (record.source === source) records.push({ ...record, dataset: 'synthetic-import' });
     }
+    records.push(...demoReadinessShipments.filter((record) => record.source === source));
     return createMockShipmentProvider(records);
   });
 

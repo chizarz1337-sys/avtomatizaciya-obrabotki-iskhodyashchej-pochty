@@ -2,6 +2,7 @@ import type { DispatchService } from './documents.ts';
 
 export type ShipmentSource = 'registration' | 'incoming';
 export type ShipmentType = 'accepted' | 'forwarded' | 'returned';
+export type ShipmentReadinessStatus = 'ready' | 'not-ready' | 'cancelled';
 export type ShipmentGroup = 'ПК' | 'ПО' | 'EMS';
 
 export interface EditableShipmentFields {
@@ -22,7 +23,7 @@ export interface ShipmentCard {
 }
 
 export interface SourceConflict {
-  field: keyof EditableShipmentFields | 'type' | 'storageEndsAt';
+  field: keyof EditableShipmentFields | 'type' | 'storageEndsAt' | 'readiness';
   values: readonly { source: ShipmentSource; value: string | number | null }[];
 }
 
@@ -147,7 +148,7 @@ export type PlacementError =
   | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
   | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields)[] }
   | { code: 'SOURCE_CONFLICT'; conflicts: readonly SourceConflict[] }
-  | { code: 'NOT_READY'; reason: 'STORAGE_ACTIVE' | 'STORAGE_END_UNKNOWN' }
+  | { code: 'NOT_READY'; reason: 'STORAGE_ACTIVE' | 'STORAGE_END_UNKNOWN' | 'SOURCE_NOT_READY' | 'OPERATION_CANCELLED' }
   | { code: 'BATCH_NOT_OPEN'; batchId: string }
   | { code: 'ROUTE_NOT_FOUND'; destinationPostalCode: string }
   | { code: 'ALREADY_PLACED'; placement: Placement }
@@ -162,7 +163,7 @@ export type PlacementError =
 
 export type LookupShipmentResult = Result<
   { shipment: ShipmentCard; conflicts: readonly SourceConflict[];
-    preparationIssue?: Extract<PlacementError, { code: 'NOT_READY' | 'ROUTE_NOT_FOUND' }> },
+    preparationIssue?: Extract<PlacementError, { code: 'NOT_READY' | 'ROUTE_NOT_FOUND' | 'SOURCE_CONFLICT' }> },
   LookupError
 >;
 

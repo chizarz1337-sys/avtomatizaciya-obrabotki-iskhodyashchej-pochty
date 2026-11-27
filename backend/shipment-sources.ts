@@ -1,6 +1,9 @@
-import type { ShipmentCard, ShipmentSource, SourceConflict } from '../common/assembly.ts';
+import type { ShipmentCard, ShipmentReadinessStatus, ShipmentSource, SourceConflict } from '../common/assembly.ts';
 
-export type SourceShipment = Omit<ShipmentCard, 'sources'> & { source: ShipmentSource };
+export type SourceShipment = Omit<ShipmentCard, 'sources'> & {
+  source: ShipmentSource;
+  readiness?: ShipmentReadinessStatus;
+};
 
 export interface ShipmentProvider {
   findByBarcode(barcode: string): Promise<SourceShipment | null>;
@@ -34,7 +37,7 @@ export function createMockShipmentProvider(records: readonly SourceShipment[]): 
 export async function resolveShipment(
   providers: readonly ShipmentProvider[],
   find: (provider: ShipmentProvider) => Promise<SourceShipment | null>,
-): Promise<{ shipment: ShipmentCard; conflicts: readonly SourceConflict[] } | null> {
+) {
   const records = (await Promise.all(providers.map(find))).filter((record) => record !== null);
   const first = records[0];
   if (!first) return null;
@@ -44,8 +47,9 @@ export async function resolveShipment(
   function resolveField<T extends string | number>(
     field: SourceConflict['field'],
     read: (record: SourceShipment) => T | null,
+    sourceRecords: readonly SourceShipment[],
   ): T | null {
-    const values = records.map((record) => ({ source: record.source, value: read(record) }));
+    const values = sourceRecords.map((record) => ({ source: record.source, value: read(record) }));
     const populated = new Set(values.map(({ value }) => value).filter((value) => value !== null));
 
     if (populated.size > 1) {
@@ -56,21 +60,25 @@ export async function resolveShipment(
     return populated.values().next().value ?? null;
   }
 
+  // An operation withdrawn by its source can no longer establish an expiry or a readiness conflict.
+  const activeRecords = records.filter(({ readiness }) => readiness !== 'cancelled');
+  const cardRecords = activeRecords.length ? activeRecords : records;
+  const readiness = resolveField('readiness', (record) => record.readiness ?? null, activeRecords);
   const shipment: ShipmentCard = {
     id: first.id,
     barcode: first.barcode,
     revision: Math.max(...records.map(({ revision }) => revision)),
     // A required field stays displayable while its conflict blocks placement.
-    type: resolveField('type', (record) => record.type) ?? first.type,
+    type: resolveField('type', (record) => record.type, cardRecords) ?? cardRecords[0].type,
     sources: [...new Set(records.map(({ source }) => source))],
     ...(records.every(({ dataset }) => dataset === 'synthetic-import') ? { dataset: 'synthetic-import' as const } : {}),
     fields: {
-      kind: resolveField('kind', (record) => record.fields.kind),
-      destinationPostalCode: resolveField('destinationPostalCode', (record) => record.fields.destinationPostalCode),
-      weightGrams: resolveField('weightGrams', (record) => record.fields.weightGrams),
+      kind: resolveField('kind', (record) => record.fields.kind, cardRecords),
+      destinationPostalCode: resolveField('destinationPostalCode', (record) => record.fields.destinationPostalCode, cardRecords),
+      weightGrams: resolveField('weightGrams', (record) => record.fields.weightGrams, cardRecords),
     },
-    storageEndsAt: resolveField('storageEndsAt', (record) => record.storageEndsAt),
+    storageEndsAt: resolveField('storageEndsAt', (record) => record.storageEndsAt, activeRecords),
   };
 
-  return { shipment, conflicts };
+  return { shipment, conflicts, readiness, hasCancellation: activeRecords.length < records.length };
 }
