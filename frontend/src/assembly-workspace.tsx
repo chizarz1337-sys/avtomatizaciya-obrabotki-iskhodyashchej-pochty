@@ -256,6 +256,12 @@ export function AssemblyWorkspace() {
               <div className="details">
                 <h3>{typeLabels[card.shipment.type]} отправление</h3>
                 <p className="muted">{card.shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
+                {card.shipment.dataset === 'synthetic-import' &&
+                  <p className="muted">Источник данных: синтетический набор для демо.</p>}
+                {card.preparationIssue && (card.preparationIssue.code === 'NOT_READY'
+                  || draft.destinationPostalCode.trim() === card.preparationIssue.destinationPostalCode) && (
+                  <p className="notice info" role="status">{shipmentError(card.preparationIssue)}</p>
+                )}
                 {card.conflicts.length > 0 && (
                   <div className="notice conflict">
                     <strong>Расхождения в данных</strong>

@@ -1,11 +1,13 @@
 import { demoAssembly, demoContainerModels } from '../common/assembly.fixtures.ts';
 import type { ShipmentSource } from '../common/assembly.ts';
+import type { SourceShipment } from './shipment-sources.ts';
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
 import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
 import { createIndexedDbAssemblyStore } from './indexeddb-assembly-store.ts';
 import type { IndexedDbAssemblyOptions } from './indexeddb-assembly-store.ts';
 import { createMockShipmentProvider } from './shipment-sources.ts';
+import { syntheticImportShipments } from './import/shipment-import.fixtures.ts';
 
 export function createDemoAssemblyState(): AssemblyState {
   return structuredClone({
@@ -18,16 +20,20 @@ export function createDemoAssemblyState(): AssemblyState {
 
 export function createDemoAssemblyService(store: AssemblyStore = createMemoryAssemblyStore(createDemoAssemblyState())) {
   const sources: readonly ShipmentSource[] = ['registration', 'incoming'];
-  const providers = sources.map((source) => createMockShipmentProvider(
-    demoAssembly.shipments
+  const providers = sources.map((source) => {
+    const records: SourceShipment[] = demoAssembly.shipments
       .filter((shipment) => shipment.sources.some((value) => value === source))
       .map(({ sources: _sources, ...shipment }) => {
         const override = demoAssembly.sourceOverrides.find(
           (entry) => entry.shipmentId === shipment.id && entry.source === source,
         );
         return { ...shipment, source, fields: { ...shipment.fields, ...override?.fields } };
-      }),
-  ));
+      });
+    for (const record of syntheticImportShipments) {
+      if (record.source === source) records.push({ ...record, dataset: 'synthetic-import' });
+    }
+    return createMockShipmentProvider(records);
+  });
 
   return createAssemblyService({
     store,

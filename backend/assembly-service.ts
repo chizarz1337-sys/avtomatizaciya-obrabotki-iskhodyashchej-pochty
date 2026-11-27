@@ -42,6 +42,23 @@ type ResolvedShipment = Awaited<ReturnType<typeof resolveShipment>>;
 export function createAssemblyService(options: AssemblyOptions): AssemblyService {
   const { providers, store, directionsByPostalCode, groupsByKind, now } = options;
 
+  function storageIssue(shipment: ShipmentCard): Extract<PlacementError, { code: 'NOT_READY' }> | undefined {
+    if (shipment.type !== 'accepted') return;
+    const storageEnd = shipment.storageEndsAt === null ? NaN : Date.parse(shipment.storageEndsAt);
+    if (!Number.isFinite(storageEnd)) return { code: 'NOT_READY', reason: 'STORAGE_END_UNKNOWN' };
+    if (storageEnd > now()) return { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' };
+  }
+
+  function preparationIssue(shipment: ShipmentCard) {
+    if (shipment.dataset !== 'synthetic-import') return;
+    const issue = storageIssue(shipment);
+    if (issue) return issue;
+    const destinationPostalCode = shipment.fields.destinationPostalCode;
+    if (destinationPostalCode && !directionsByPostalCode.has(destinationPostalCode)) {
+      return { code: 'ROUTE_NOT_FOUND' as const, destinationPostalCode };
+    }
+  }
+
   function validatePlacement(
     state: AssemblyState,
     resolved: ResolvedShipment,
@@ -64,11 +81,8 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     );
     if (blockingConflicts.length) return { code: 'SOURCE_CONFLICT', conflicts: blockingConflicts };
 
-    if (shipment.type === 'accepted') {
-      const storageEnd = shipment.storageEndsAt === null ? NaN : Date.parse(shipment.storageEndsAt);
-      if (!Number.isFinite(storageEnd)) return { code: 'NOT_READY', reason: 'STORAGE_END_UNKNOWN' };
-      if (storageEnd > now()) return { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' };
-    }
+    const issue = storageIssue(shipment);
+    if (issue) return issue;
 
     const fields = {
       kind: command.verified.kind.trim(),
@@ -128,9 +142,9 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       const confirmed = state.confirmedShipments.find((shipment) => shipment.barcode === barcode);
       if (confirmed) {
         const conflicts: readonly SourceConflict[] = [];
-        return { ok: true, value: { shipment: confirmed, conflicts } };
+        return { ok: true, value: { shipment: confirmed, conflicts, preparationIssue: preparationIssue(confirmed) } };
       }
-      if (resolved) return { ok: true, value: resolved };
+      if (resolved) return { ok: true, value: { ...resolved, preparationIssue: preparationIssue(resolved.shipment) } };
       return { ok: false, error: { code: 'SHIPMENT_NOT_FOUND', barcode } };
     },
 

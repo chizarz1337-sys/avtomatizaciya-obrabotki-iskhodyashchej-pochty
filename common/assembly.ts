@@ -16,6 +16,7 @@ export interface ShipmentCard {
   revision: number;
   type: ShipmentType;
   sources: readonly ShipmentSource[];
+  dataset?: 'synthetic-import';
   fields: { [Field in keyof EditableShipmentFields]: EditableShipmentFields[Field] | null };
   storageEndsAt: string | null;
 }
@@ -160,7 +161,8 @@ export type PlacementError =
   | { code: 'STATE_CHANGED'; entity: 'shipment' | 'container' };
 
 export type LookupShipmentResult = Result<
-  { shipment: ShipmentCard; conflicts: readonly SourceConflict[] },
+  { shipment: ShipmentCard; conflicts: readonly SourceConflict[];
+    preparationIssue?: Extract<PlacementError, { code: 'NOT_READY' | 'ROUTE_NOT_FOUND' }> },
   LookupError
 >;
 

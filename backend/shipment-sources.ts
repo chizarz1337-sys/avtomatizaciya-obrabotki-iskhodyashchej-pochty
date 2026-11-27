@@ -63,6 +63,7 @@ export async function resolveShipment(
     // A required field stays displayable while its conflict blocks placement.
     type: resolveField('type', (record) => record.type) ?? first.type,
     sources: [...new Set(records.map(({ source }) => source))],
+    ...(records.every(({ dataset }) => dataset === 'synthetic-import') ? { dataset: 'synthetic-import' as const } : {}),
     fields: {
       kind: resolveField('kind', (record) => record.fields.kind),
       destinationPostalCode: resolveField('destinationPostalCode', (record) => record.fields.destinationPostalCode),
