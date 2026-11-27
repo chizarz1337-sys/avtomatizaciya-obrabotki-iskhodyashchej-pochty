@@ -1,5 +1,6 @@
 import type {
   ContainerSummary,
+  ContainerModel,
   LookupError,
   Placement,
   PlacementError,
@@ -11,6 +12,14 @@ import type {
 const batchId = 'demo-batch';
 const northContainerId = '2611270000010001';
 const southContainerId = '2611270000010002';
+
+export const demoContainerModels: readonly ContainerModel[] = [{
+  id: 'demo-box',
+  name: 'Учебная коробка',
+  allowedGroups: ['ПК', 'ПО'],
+  tareWeightGrams: 50,
+  maxGrossWeightGrams: 10000,
+}];
 
 export const demoAssembly = {
   now: '2026-11-27T12:00:00+03:00',
@@ -101,6 +110,7 @@ export const demoAssembly = {
       status: 'open',
       allowedGroups: ['ПК', 'ПО'],
       tareWeightGrams: 50,
+      modelId: 'demo-box',
       grossWeightGrams: 9600,
       maxGrossWeightGrams: 10000,
     },
@@ -112,6 +122,7 @@ export const demoAssembly = {
       status: 'open',
       allowedGroups: ['ПО'],
       tareWeightGrams: 50,
+      modelId: 'demo-box',
       grossWeightGrams: 1250,
       maxGrossWeightGrams: 10000,
     },

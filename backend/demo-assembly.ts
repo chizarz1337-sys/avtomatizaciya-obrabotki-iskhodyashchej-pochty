@@ -1,4 +1,4 @@
-import { demoAssembly } from '../common/assembly.fixtures.ts';
+import { demoAssembly, demoContainerModels } from '../common/assembly.fixtures.ts';
 import type { ShipmentSource } from '../common/assembly.ts';
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
@@ -35,6 +35,10 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
     directionsByPostalCode: new Map(demoAssembly.directions.map(({ postalCode, id }) => [postalCode, id])),
     groupsByKind: new Map(Object.entries(demoAssembly.groupsByKind)),
     now: () => Date.parse(demoAssembly.now),
+    containerModels: demoContainerModels,
+    initialPlacements: new Map(demoAssembly.shipments
+      .filter(({ id }) => demoAssembly.placements.some(({ shipmentId }) => shipmentId === id))
+      .map((shipment) => [shipment.id, shipment])),
   });
 }
 

@@ -1,6 +1,7 @@
 import type {
   AssemblyService,
   ConfirmPlacementResult,
+  ContainerModel,
   ContainerSummary,
   EditableShipmentFields,
   Placement,
@@ -12,6 +13,7 @@ import type {
 } from '../common/assembly.ts';
 import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
 import { readBatchSnapshot } from './batch-snapshot.ts';
+import { createContainerOperations } from './container-operations.ts';
 import { normalizeBarcode, resolveShipment } from './shipment-sources.ts';
 import type { ShipmentProvider } from './shipment-sources.ts';
 
@@ -21,6 +23,8 @@ interface AssemblyOptions {
   directionsByPostalCode: ReadonlyMap<string, string>;
   groupsByKind: ReadonlyMap<string, ShipmentGroup>;
   now: () => number;
+  containerModels?: readonly ContainerModel[];
+  initialPlacements?: ReadonlyMap<string, ShipmentCard>;
 }
 
 interface PlacementInput {
@@ -98,6 +102,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
   }
 
   return {
+    ...createContainerOperations(options),
     async getBatch({ batchId }) {
       const state = await store.read();
       return readBatchSnapshot(state, batchId, async (shipmentId) => {

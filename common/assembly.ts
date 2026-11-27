@@ -32,6 +32,9 @@ export interface ContainerSummary {
   allowedGroups: readonly ShipmentGroup[];
   grossWeightGrams: number;
   maxGrossWeightGrams: number;
+  tareWeightGrams?: number;
+  modelId?: string;
+  sealNumber?: string;
 }
 
 export interface Placement {
@@ -80,6 +83,57 @@ export interface ConfirmPlacementCommand extends PreparePlacementCommand {
 
 type Result<Value, Error> = { ok: true; value: Value } | { ok: false; error: Error };
 
+export interface ContainerModel {
+  id: string;
+  name: string;
+  allowedGroups: readonly ShipmentGroup[];
+  tareWeightGrams: number;
+  maxGrossWeightGrams: number;
+}
+
+export interface OpenContainerCommand {
+  batchId: string;
+  directionId: string;
+  group: ShipmentGroup;
+  modelId: string;
+}
+
+export interface ContainerReference {
+  containerId: string;
+  containerRevision: number;
+}
+
+export interface RemovePlacementCommand {
+  batchId: string;
+  source: ContainerReference;
+  shipmentId: string;
+}
+
+export interface MovePlacementCommand extends RemovePlacementCommand {
+  target: ContainerReference;
+}
+
+export interface CloseContainerCommand extends ContainerReference {
+  batchId: string;
+  sealNumber?: string;
+}
+
+export type ContainerOperationError =
+  | { code: 'BATCH_NOT_OPEN'; batchId: string }
+  | { code: 'INVALID_DIRECTION'; directionId: string }
+  | { code: 'INVALID_MODEL'; modelId: string }
+  | { code: 'CONTAINER_NUMBER_EXHAUSTED' }
+  | { code: 'STATE_CHANGED'; containerId: string }
+  | { code: 'CONTAINER_NOT_OPEN'; containerId: string }
+  | { code: 'EMPTY_CONTAINER'; containerId: string }
+  | { code: 'INVALID_CONTAINER_WEIGHT'; containerId: string }
+  | { code: 'PLACEMENT_NOT_FOUND'; shipmentId: string }
+  | { code: 'PLACEMENT_WEIGHT_UNKNOWN'; shipmentId: string }
+  | { code: 'INCOMPATIBLE_CONTAINER'; containerId: string }
+  | { code: 'CAPACITY_EXCEEDED'; containerId: string; projectedGrossWeightGrams: number; maxGrossWeightGrams: number };
+
+export type ContainerOperationResult = Result<{ containers: readonly ContainerSummary[] }, ContainerOperationError>;
+
 export type GetBatchResult = Result<BatchSnapshot, { code: 'BATCH_NOT_FOUND'; batchId: string }>;
 
 export type LookupError =
@@ -119,6 +173,10 @@ export type ConfirmPlacementResult = Result<
 >;
 
 export interface AssemblyService {
+  openContainer(command: OpenContainerCommand): Promise<ContainerOperationResult>;
+  movePlacement(command: MovePlacementCommand): Promise<ContainerOperationResult>;
+  removePlacement(command: RemovePlacementCommand): Promise<ContainerOperationResult>;
+  closeContainer(command: CloseContainerCommand): Promise<ContainerOperationResult>;
   getBatch(command: GetBatchCommand): Promise<GetBatchResult>;
   lookupShipment(command: LookupShipmentCommand): Promise<LookupShipmentResult>;
   preparePlacement(command: PreparePlacementCommand): Promise<PreparePlacementResult>;
