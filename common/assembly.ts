@@ -5,6 +5,17 @@ export type ShipmentType = 'accepted' | 'forwarded' | 'returned';
 export type ShipmentReadinessStatus = 'ready' | 'not-ready' | 'cancelled';
 export type ShipmentGroup = 'ПК' | 'ПО' | 'EMS';
 
+export interface IncomingOperationReference {
+  id: string;
+  revision: number;
+  destinationPostalCode?: string;
+}
+
+export type IncomingOperation = IncomingOperationReference & { occurredAt: string } & (
+  | { type: 'returned' }
+  | { type: 'forwarded'; destinationPostalCode: string }
+);
+
 export interface EditableShipmentFields {
   kind: string;
   destinationPostalCode: string;
@@ -20,6 +31,7 @@ export interface ShipmentCard {
   dataset?: 'synthetic-import';
   fields: { [Field in keyof EditableShipmentFields]: EditableShipmentFields[Field] | null };
   storageEndsAt: string | null;
+  incomingOperation?: IncomingOperation | null;
 }
 
 export interface SourceConflict {
@@ -77,6 +89,7 @@ export interface PreparePlacementCommand {
   batchId: string;
   shipmentId: string;
   shipmentRevision: number;
+  incomingOperation?: IncomingOperationReference;
   verified: EditableShipmentFields;
 }
 
@@ -148,7 +161,7 @@ export type PlacementError =
   | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
   | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields)[] }
   | { code: 'SOURCE_CONFLICT'; conflicts: readonly SourceConflict[] }
-  | { code: 'NOT_READY'; reason: 'STORAGE_ACTIVE' | 'STORAGE_END_UNKNOWN' | 'SOURCE_NOT_READY' | 'OPERATION_CANCELLED' }
+  | { code: 'NOT_READY'; reason: 'STORAGE_ACTIVE' | 'STORAGE_END_UNKNOWN' | 'SOURCE_NOT_READY' | 'OPERATION_CANCELLED' | 'INCOMING_OPERATION_REQUIRED' }
   | { code: 'BATCH_NOT_OPEN'; batchId: string }
   | { code: 'ROUTE_NOT_FOUND'; destinationPostalCode: string }
   | { code: 'ALREADY_PLACED'; placement: Placement }

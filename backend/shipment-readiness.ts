@@ -22,10 +22,15 @@ export function shipmentReadinessIssue(
     field === 'type' || field === 'storageEndsAt' || field === 'readiness',
   );
   if (conflicts?.length) return { code: 'SOURCE_CONFLICT', conflicts };
+  const current = resolved?.shipment ?? shipment;
+  if (shipment.incomingOperation !== undefined && (current.incomingOperation == null
+    || current.incomingOperation.type !== current.type)) {
+    return { code: 'NOT_READY', reason: resolved?.hasCancellation ? 'OPERATION_CANCELLED' : 'INCOMING_OPERATION_REQUIRED' };
+  }
   if (resolved?.readiness === 'ready') return;
   if (resolved?.readiness === 'not-ready') return { code: 'NOT_READY', reason: 'SOURCE_NOT_READY' };
 
-  const current = resolved?.shipment ?? shipment;
+  if (current.incomingOperation) return;
   const deadline = storageDeadline(current.storageEndsAt);
   if (current.type === 'accepted' && deadline <= now) return;
   if (resolved?.hasCancellation) return { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' };

@@ -32,6 +32,7 @@ export function shipmentError(error: LookupError | PlacementError): string {
         case 'STORAGE_END_UNKNOWN': return 'Срок хранения неизвестен. Уточните данные.';
         case 'SOURCE_NOT_READY': return 'Источник сообщает, что отправление не готово.';
         case 'OPERATION_CANCELLED': return 'Операция отменена. Подтверждённого основания для отправки нет.';
+        case 'INCOMING_OPERATION_REQUIRED': return 'Во входящей почте нет действующей операции для этого отправления.';
       }
     case 'BATCH_NOT_OPEN': return 'Партия закрыта или отсутствует.';
     case 'ROUTE_NOT_FOUND': return `Для индекса ${error.destinationPostalCode} нет направления.`;

@@ -75,6 +75,13 @@ export function AssemblyWorkspace() {
     setCard(fresh.value);
     if (fresh.value.shipment.revision !== previous.shipment.revision) {
       setDraft(draftFromCard(fresh.value));
+    } else {
+      const before = previous.shipment.incomingOperation;
+      const after = fresh.value.shipment.incomingOperation;
+      if (before?.id !== after?.id || before?.revision !== after?.revision
+        || before?.destinationPostalCode !== after?.destinationPostalCode) {
+        setDraft((current) => ({ ...current, destinationPostalCode: fresh.value.shipment.fields.destinationPostalCode ?? '' }));
+      }
     }
     return fresh.value;
   }
@@ -134,6 +141,7 @@ export function AssemblyWorkspace() {
     setBusy('prepare');
     try {
       await propose({ ...batchQuery, shipmentId: card.shipment.id, shipmentRevision: card.shipment.revision,
+        incomingOperation: card.shipment.incomingOperation ?? undefined,
         verified: { ...draft, weightGrams: Number(draft.weightGrams) } }, id);
     } catch {
       if (id === requestId.current) fail(storageError);
@@ -164,7 +172,7 @@ export function AssemblyWorkspace() {
         if (result.error.code === 'STATE_CHANGED') {
           const fresh = await reloadCard(card, id);
           void refreshBatch();
-          if (fresh?.shipment.revision === card.shipment.revision && await propose(offer.command, id)) {
+          if (result.error.entity === 'container' && fresh?.shipment.revision === card.shipment.revision && await propose(offer.command, id)) {
             setNotice({ tone: 'info', text: 'Предложение обновлено. Проверьте ёмкость перед подтверждением.' });
           }
         }
@@ -260,6 +268,10 @@ export function AssemblyWorkspace() {
                 <p className="muted">{card.shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
                 {card.shipment.dataset === 'synthetic-import' &&
                   <p className="muted">Источник данных: синтетический набор для демо.</p>}
+                {card.shipment.incomingOperation && <p className="muted">
+                  Входящая почта: {card.shipment.incomingOperation.type === 'forwarded'
+                    ? `досыл на индекс ${card.shipment.incomingOperation.destinationPostalCode}` : 'возврат'}
+                </p>}
                 {card.preparationIssue && (card.preparationIssue.code !== 'ROUTE_NOT_FOUND'
                   || draft.destinationPostalCode.trim() === card.preparationIssue.destinationPostalCode) && (
                   <p className="notice info" role="status">{shipmentError(card.preparationIssue)}</p>

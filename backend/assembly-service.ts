@@ -40,13 +40,21 @@ interface PlacementInput {
 
 type ResolvedShipment = Awaited<ReturnType<typeof resolveShipment>>;
 
+function placementShipment(confirmed: ShipmentCard | undefined, resolved: ResolvedShipment) {
+  const current = resolved?.shipment;
+  if (current?.incomingOperation !== undefined) return current;
+  // A confirmed snapshot is useful for history, but cannot establish that an operation still exists.
+  if (confirmed?.incomingOperation !== undefined) return { ...confirmed, incomingOperation: null };
+  return confirmed ?? current;
+}
+
 export function createAssemblyService(options: AssemblyOptions): AssemblyService {
   const { providers, store, directionsByPostalCode, groupsByKind, now } = options;
 
   function preparationIssue(shipment: ShipmentCard, resolved: ResolvedShipment) {
     const issue = shipmentReadinessIssue(shipment, resolved, now());
     if (issue) return issue;
-    if (shipment.dataset !== 'synthetic-import') return;
+    if (shipment.dataset !== 'synthetic-import' && !shipment.incomingOperation) return;
     const destinationPostalCode = shipment.fields.destinationPostalCode;
     if (destinationPostalCode && !directionsByPostalCode.has(destinationPostalCode)) {
       return { code: 'ROUTE_NOT_FOUND' as const, destinationPostalCode };
@@ -66,12 +74,19 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     }
 
     const confirmed = state.confirmedShipments.find(({ id }) => id === command.shipmentId);
-    const shipment = confirmed ?? resolved?.shipment;
+    const shipment = placementShipment(confirmed, resolved);
     if (!shipment) return { code: 'SHIPMENT_NOT_FOUND', shipmentId: command.shipmentId };
     if (shipment.revision !== command.shipmentRevision) return { code: 'STATE_CHANGED', entity: 'shipment' };
 
     const issue = shipmentReadinessIssue(shipment, resolved, now());
     if (issue) return issue;
+
+    const { incomingOperation } = shipment;
+    const seen = command.incomingOperation;
+    if (incomingOperation?.id !== seen?.id || incomingOperation?.revision !== seen?.revision
+      || incomingOperation?.destinationPostalCode !== seen?.destinationPostalCode) {
+      return { code: 'STATE_CHANGED', entity: 'shipment' };
+    }
 
     const fields = {
       kind: command.verified.kind.trim(),
@@ -129,14 +144,12 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
         resolveShipment(providers, (provider) => provider.findByBarcode(barcode)),
       ]);
       const confirmed = state.confirmedShipments.find((shipment) => shipment.barcode === barcode);
-      if (confirmed) {
-        const issue = preparationIssue(confirmed, resolved);
+      const shipment = placementShipment(confirmed, resolved);
+      if (shipment) {
+        const issue = preparationIssue(shipment, resolved);
+        if (shipment === resolved?.shipment) return { ok: true, value: { shipment, conflicts: resolved.conflicts, preparationIssue: issue } };
         const conflicts: readonly SourceConflict[] = issue?.code === 'SOURCE_CONFLICT' ? issue.conflicts : [];
-        return { ok: true, value: { shipment: confirmed, conflicts, preparationIssue: issue } };
-      }
-      if (resolved) {
-        const { shipment, conflicts } = resolved;
-        return { ok: true, value: { shipment, conflicts, preparationIssue: preparationIssue(shipment, resolved) } };
+        return { ok: true, value: { shipment, conflicts, preparationIssue: issue } };
       }
       return { ok: false, error: { code: 'SHIPMENT_NOT_FOUND', barcode } };
     },

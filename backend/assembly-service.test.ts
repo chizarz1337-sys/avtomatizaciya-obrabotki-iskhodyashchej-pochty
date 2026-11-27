@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assemblyExamples, demoAssembly } from '../common/assembly.fixtures.ts';
-import type { AssemblyService, PreparePlacementCommand, ShipmentCard } from '../common/assembly.ts';
+import type { AssemblyService, IncomingOperation, PreparePlacementCommand, ShipmentCard } from '../common/assembly.ts';
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
 import { createDemoAssemblyService, createDemoAssemblyState } from './demo-assembly.ts';
@@ -15,9 +15,80 @@ function placementCommand(shipment: ShipmentCard): PreparePlacementCommand {
     batchId: demoAssembly.batchId,
     shipmentId: shipment.id,
     shipmentRevision: shipment.revision,
+    incomingOperation: shipment.incomingOperation ?? undefined,
     verified: { kind, destinationPostalCode, weightGrams },
   };
 }
+
+test('исходный индекс досыла сохраняется отдельно от подтверждённого индекса', async () => {
+  const store = createMemoryAssemblyStore(createDemoAssemblyState());
+  const service = createDemoAssemblyService(store);
+  const shipment = await findShipment(service, 'N900000000004');
+  assert.equal(shipment.fields.destinationPostalCode, '000201');
+  assert.equal(shipment.incomingOperation?.destinationPostalCode, '000201');
+  const command = placementCommand(shipment);
+  command.verified.destinationPostalCode = '000101';
+  const prepared = await service.preparePlacement(command);
+  assert.ok(prepared.ok);
+  const { id, revision, directionId } = prepared.value.container;
+  assert.equal(directionId, 'demo-north');
+  const result = await service.confirmPlacement({ ...command, containerId: id, containerRevision: revision });
+  assert.ok(result.ok);
+  const saved = (await store.read()).confirmedShipments.at(-1);
+  assert.deepEqual(saved?.incomingOperation, shipment.incomingOperation);
+  assert.equal(saved?.fields.destinationPostalCode, '000101');
+});
+
+test('смена индекса операции после подбора требует нового подтверждения даже при ручной правке', async () => {
+  const operation: IncomingOperation = {
+    id: 'forward-test', type: 'forwarded', revision: 2, occurredAt: demoAssembly.now, destinationPostalCode: '000201',
+  };
+  let record: SourceShipment = {
+    id: 'forward-test', barcode: 'N900000000004', revision: 1, source: 'incoming', type: 'forwarded',
+    fields: { kind: 'Посылка', weightGrams: 200, destinationPostalCode: '000201' },
+    storageEndsAt: null, incomingOperation: operation,
+  };
+  const store = createMemoryAssemblyStore(createDemoAssemblyState());
+  const service = createAssemblyService({
+    providers: [{ findByBarcode: async () => record, findById: async () => record }], store,
+    directionsByPostalCode: new Map([['000101', 'demo-north'], ['000201', 'demo-south']]),
+    groupsByKind: new Map([['Посылка', 'ПО']]), now: () => Date.parse(demoAssembly.now),
+  });
+  const before = await store.read();
+  const command = placementCommand(await findShipment(service, record.barcode));
+  command.verified.destinationPostalCode = '000101';
+  const prepared = await service.preparePlacement(command);
+  assert.ok(prepared.ok);
+  const { id, revision } = prepared.value.container;
+  const confirmation = { ...command, containerId: id, containerRevision: revision };
+
+  record = { ...record, incomingOperation: { ...operation, destinationPostalCode: '000101' } };
+  assert.deepEqual(await service.confirmPlacement(confirmation), { ok: false, error: { code: 'STATE_CHANGED', entity: 'shipment' } });
+  const fresh = await findShipment(service, record.barcode);
+  assert.equal(fresh.fields.destinationPostalCode, '000101');
+  assert.ok((await service.preparePlacement(placementCommand(fresh))).ok);
+
+  record = { ...record, readiness: 'cancelled' };
+  assert.deepEqual(await service.confirmPlacement(confirmation), { ok: false, error: { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' } });
+  assert.deepEqual(await store.read(), before);
+});
+
+test('действующая операция допускает возврат, отсутствие операции блокирует досыл', async () => {
+  const service = createDemoAssemblyService();
+  const returned = await findShipment(service, 'N900000000003');
+  assert.equal(returned.incomingOperation?.type, 'returned');
+  const command = placementCommand({ ...returned, fields: { ...returned.fields, weightGrams: 400 } });
+  assert.ok((await service.preparePlacement(command)).ok);
+  assert.deepEqual(await service.preparePlacement({ ...command, incomingOperation: undefined }), {
+    ok: false, error: { code: 'STATE_CHANGED', entity: 'shipment' },
+  });
+
+  const noOperation = await service.lookupShipment({ barcode: 'N900000000007' });
+  assert.ok(noOperation.ok);
+  const missing = { code: 'NOT_READY', reason: 'INCOMING_OPERATION_REQUIRED' };
+  assert.deepEqual(noOperation.value.preparationIssue, missing);
+  assert.deepEqual(await service.preparePlacement(placementCommand(noOperation.value.shipment)), { ok: false, error: missing });
+});
 
 test('готовность учитывает границу срока, полное время и независимое основание', async () => {
   const at = Date.parse(demoAssembly.now);

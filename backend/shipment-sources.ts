@@ -64,6 +64,8 @@ export async function resolveShipment(
   const activeRecords = records.filter(({ readiness }) => readiness !== 'cancelled');
   const cardRecords = activeRecords.length ? activeRecords : records;
   const readiness = resolveField('readiness', (record) => record.readiness ?? null, activeRecords);
+  const incoming = records.find((record) => record.source === 'incoming' && record.incomingOperation !== undefined);
+  const incomingOperation = incoming?.readiness === 'cancelled' ? null : incoming?.incomingOperation;
   const shipment: ShipmentCard = {
     id: first.id,
     barcode: first.barcode,
@@ -72,9 +74,11 @@ export async function resolveShipment(
     type: resolveField('type', (record) => record.type, cardRecords) ?? cardRecords[0].type,
     sources: [...new Set(records.map(({ source }) => source))],
     ...(records.every(({ dataset }) => dataset === 'synthetic-import') ? { dataset: 'synthetic-import' as const } : {}),
+    ...(incomingOperation !== undefined ? { incomingOperation } : {}),
     fields: {
       kind: resolveField('kind', (record) => record.fields.kind, cardRecords),
-      destinationPostalCode: resolveField('destinationPostalCode', (record) => record.fields.destinationPostalCode, cardRecords),
+      destinationPostalCode: incomingOperation?.type === 'forwarded' ? incomingOperation.destinationPostalCode
+        : resolveField('destinationPostalCode', (record) => record.fields.destinationPostalCode, cardRecords),
       weightGrams: resolveField('weightGrams', (record) => record.fields.weightGrams, cardRecords),
     },
     storageEndsAt: resolveField('storageEndsAt', (record) => record.storageEndsAt, activeRecords),

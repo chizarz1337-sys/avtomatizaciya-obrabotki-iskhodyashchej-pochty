@@ -21,11 +21,16 @@ export const syntheticImportShipments = [
     id: 'import-demo-returns', barcode: 'N900000000003', revision: 1, source: 'incoming', type: 'returned',
     fields: { kind: 'Посылка', weightGrams: 410, destinationPostalCode: '000201' },
     storageEndsAt: null,
+    incomingOperation: { id: 'demo-return', revision: 1, type: 'returned', occurredAt: '2026-11-27T09:00:00+03:00' },
   },
   {
     id: 'import-demo-forward', barcode: 'N900000000004', revision: 1, source: 'incoming', type: 'forwarded',
-    fields: { kind: 'Посылка', weightGrams: 240, destinationPostalCode: '000201' },
+    fields: { kind: 'Посылка', weightGrams: 240, destinationPostalCode: '000101' },
     storageEndsAt: null,
+    incomingOperation: {
+      id: 'demo-forward', revision: 2, type: 'forwarded', occurredAt: '2026-11-27T10:00:00+03:00',
+      destinationPostalCode: '000201',
+    },
   },
   {
     id: 'import-demo-no-route', barcode: 'N900000000005', revision: 1, source: 'incoming', type: 'forwarded',
@@ -36,5 +41,11 @@ export const syntheticImportShipments = [
     id: 'import-demo-in-prefix', barcode: 'IN900000000006', revision: 1, source: 'incoming', type: 'forwarded',
     fields: { kind: 'Посылка', weightGrams: 250, destinationPostalCode: '000201' },
     storageEndsAt: null,
+  },
+  {
+    id: 'demo-forward-no-operation', barcode: 'N900000000007', revision: 1, source: 'incoming', type: 'forwarded',
+    fields: { kind: 'Посылка', weightGrams: 240, destinationPostalCode: '000201' },
+    storageEndsAt: null,
+    incomingOperation: null,
   },
 ] satisfies readonly SourceShipment[];
