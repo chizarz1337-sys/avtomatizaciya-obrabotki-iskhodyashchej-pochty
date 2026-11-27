@@ -1,20 +1,33 @@
-import type { BatchSnapshot } from '../../common/assembly.ts';
+import type { AssemblyService, BatchSnapshot, OpenContainerCommand } from '../../common/assembly.ts';
+import { demoContainerModels } from '../../common/assembly.fixtures.ts';
 import { directionName, formatMass, formatPercent } from './assembly-display.ts';
+import { CloseContainerForm, OpenContainerForm, PlacementControls } from './container-controls.tsx';
+import type { RunContainerAction } from './container-controls.tsx';
 
 export type BatchView = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; batch: BatchSnapshot };
 
-export function BatchPanel({ view, refresh }: { view: BatchView; refresh: () => void }) {
+export function BatchPanel({ view, refresh, disabled, notice, service, run, onOpen }: {
+  view: BatchView;
+  refresh: () => void;
+  disabled: boolean;
+  notice?: { tone: 'error' | 'success' | 'info'; text: string };
+  service: AssemblyService;
+  run: RunContainerAction;
+  onOpen: (opening: Omit<OpenContainerCommand, 'batchId'>) => void;
+}) {
   return (
     <section className="panel batch-panel" aria-labelledby="batch-title">
       <div className="section-heading">
         <h2 id="batch-title">Рабочая партия</h2>
-        <button className="secondary" type="button" onClick={refresh} disabled={view.kind === 'loading'}>Обновить</button>
+        <button className="secondary" type="button" onClick={refresh} disabled={disabled || view.kind === 'loading'}>Обновить</button>
       </div>
+      {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
       {view.kind === 'loading' && <p role="status">Загружаем партию…</p>}
       {view.kind === 'error' && <p className="notice error" role="alert">{view.message}</p>}
       {view.kind === 'ready' && (
         <>
           <p className="muted">{view.batch.id} · {view.batch.status === 'open' ? 'Открыта' : 'Закрыта'}</p>
+          {view.batch.status === 'open' && <OpenContainerForm disabled={disabled} onOpen={onOpen} />}
           {!view.batch.containers.length && <p>В партии пока нет ёмкостей.</p>}
           <div className="containers">
             {view.batch.containers.map((container) => (
@@ -24,6 +37,11 @@ export function BatchPanel({ view, refresh }: { view: BatchView; refresh: () => 
                   <span className="status">{container.status === 'open' ? 'Открыта' : 'Закрыта'}</span>
                 </div>
                 <p className="barcode muted">{container.id}</p>
+                <p className="muted">
+                  {demoContainerModels.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Модель не указана'}
+                  {' · '}{container.allowedGroups.join(', ')}
+                </p>
+                {container.sealNumber && <p className="muted">Пломба: {container.sealNumber}</p>}
                 <div className="mass-row">
                   <span>{formatMass(container.grossWeightGrams)} / {formatMass(container.maxGrossWeightGrams)}</span>
                   <strong>{formatPercent(container.fillPercent)}</strong>
@@ -33,15 +51,23 @@ export function BatchPanel({ view, refresh }: { view: BatchView; refresh: () => 
                 <details>
                   <summary>Вложения: {container.placements.length}</summary>
                   <ul className="placements">
-                    {container.placements.map(({ shipmentId, shipment }) => (
-                      <li key={shipmentId}>
-                        <span className="barcode">{shipment?.barcode ?? shipmentId}</span>
-                        <span>{shipment?.fields.weightGrams == null ? '—' : formatMass(shipment.fields.weightGrams)}</span>
+                    {container.placements.map((placement) => (
+                      <li key={placement.shipmentId}>
+                        <div className="placement-row">
+                          <span className="barcode">{placement.shipment?.barcode ?? placement.shipmentId}</span>
+                          <span>{placement.shipment?.fields.weightGrams == null
+                            ? '—' : formatMass(placement.shipment.fields.weightGrams)}</span>
+                        </div>
+                        {view.batch.status === 'open' && container.status === 'open' &&
+                          <PlacementControls container={container} containers={view.batch.containers} placement={placement}
+                            service={service} run={run} disabled={disabled} />}
                       </li>
                     ))}
                   </ul>
                   {!container.placements.length && <p className="muted">Ёмкость пуста.</p>}
                 </details>
+                {view.batch.status === 'open' && container.status === 'open' &&
+                  <CloseContainerForm container={container} service={service} run={run} disabled={disabled} />}
               </article>
             ))}
           </div>

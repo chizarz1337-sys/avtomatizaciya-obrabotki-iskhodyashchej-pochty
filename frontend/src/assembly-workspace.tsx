@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createBrowserDemoAssemblyService } from '../../backend/demo-assembly.ts';
-import type { ConfirmPlacementCommand, ContainerSummary, EditableShipmentFields, LookupShipmentResult } from '../../common/assembly.ts';
+import type {
+  ConfirmPlacementCommand, ContainerOperationResult, ContainerSummary, EditableShipmentFields,
+  LookupShipmentResult, OpenContainerCommand, PreparePlacementCommand,
+} from '../../common/assembly.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { directionName, fieldLabels, formatMass, shipmentError, sourceLabels, storageError, typeLabels } from './assembly-display.ts';
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import type { BatchView } from './batch-panel.tsx';
+import { containerError, openingForShipment } from './container-controls.tsx';
 
 type Card = Extract<LookupShipmentResult, { ok: true }>['value'];
 type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number };
@@ -25,15 +29,17 @@ export function AssemblyWorkspace() {
   const [card, setCard] = useState<Card>();
   const [draft, setDraft] = useState<ShipmentDraft>({ kind: '', destinationPostalCode: '', weightGrams: '' });
   const [offer, setOffer] = useState<Offer>();
-  const [busy, setBusy] = useState<'lookup' | 'prepare' | 'confirm'>();
+  const [overflow, setOverflow] = useState<PreparePlacementCommand>();
+  const [busy, setBusy] = useState<'lookup' | 'prepare' | 'confirm' | 'container'>();
   const [notice, setNotice] = useState<Notice>();
+  const [batchNotice, setBatchNotice] = useState<Notice>();
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
   const requestId = useRef(0);
   const batchRequestId = useRef(0);
-  const confirming = useRef(false);
+  const writing = useRef(false);
 
   const refreshBatch = useCallback(async () => {
     const id = ++batchRequestId.current;
@@ -72,11 +78,12 @@ export function AssemblyWorkspace() {
 
   async function findShipment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (confirming.current) return;
+    if (writing.current) return;
     const id = ++requestId.current;
     setBusy('lookup');
     setCard(undefined);
     setOffer(undefined);
+    setOverflow(undefined);
     setNotice(undefined);
     try {
       const result = await service.lookupShipment({ barcode });
@@ -95,11 +102,15 @@ export function AssemblyWorkspace() {
     }
   }
 
-  async function propose(command: Omit<ConfirmPlacementCommand, 'containerId' | 'containerRevision'>, id: number) {
+  async function propose(command: PreparePlacementCommand, id: number) {
     const result = await service.preparePlacement(command);
     if (id !== requestId.current) return false;
+    setOverflow(undefined);
     if (!result.ok) {
-      fail(shipmentError(result.error));
+      const needsContainer = result.error.code === 'CAPACITY_EXCEEDED' || result.error.code === 'NO_COMPATIBLE_CONTAINER';
+      if (needsContainer) setOverflow(command);
+      fail(shipmentError(result.error) + (needsContainer && !openingForShipment(command.verified)
+        ? ' Ни одна учебная модель не вмещает отправление. Проверьте массу.' : ''));
       if (result.error.code === 'STATE_CHANGED' && card) await reloadCard(card, id);
       return false;
     }
@@ -111,9 +122,10 @@ export function AssemblyWorkspace() {
 
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!card || busy || confirming.current) return;
+    if (!card || busy || writing.current) return;
     const id = ++requestId.current;
     setOffer(undefined);
+    setOverflow(undefined);
     setNotice(undefined);
     setBusy('prepare');
     try {
@@ -127,8 +139,8 @@ export function AssemblyWorkspace() {
   }
 
   async function confirm() {
-    if (!offer || !card || confirming.current) return;
-    confirming.current = true;
+    if (!offer || !card || busy || writing.current) return;
+    writing.current = true;
     const id = ++requestId.current;
     setBusy('confirm');
     setNotice(undefined);
@@ -141,7 +153,7 @@ export function AssemblyWorkspace() {
         setCard(undefined);
         setOffer(undefined);
         setNotice({ tone: 'success', text: `Отправление вложено в ёмкость ${result.value.container.id}.` });
-        void refreshBatch();
+        await refreshBatch();
       } else {
         setOffer(undefined);
         fail(shipmentError(result.error));
@@ -157,11 +169,55 @@ export function AssemblyWorkspace() {
     } catch {
       fail(storageError);
     } finally {
-      confirming.current = false;
+      writing.current = false;
       setBusy(undefined);
       if (placed) scanInput.current?.focus();
     }
   }
+
+  async function runContainerAction(
+    action: () => Promise<ContainerOperationResult>,
+    success: string,
+    retryPlacement?: PreparePlacementCommand,
+  ) {
+    if (busy || writing.current) return;
+    writing.current = true;
+    setBusy('container');
+    setBatchNotice(undefined);
+    if (retryPlacement) setNotice(undefined);
+    try {
+      const result = await action();
+      if (!result.ok) {
+        if (result.error.code === 'STATE_CHANGED') await refreshBatch();
+        const notice = { tone: 'error' as const, text: containerError(result.error) };
+        if (retryPlacement) setNotice(notice);
+        else setBatchNotice(notice);
+        return;
+      }
+      setBatchNotice({ tone: 'success', text: success });
+      setOffer(undefined);
+      await refreshBatch();
+      if (retryPlacement) {
+        setOverflow(undefined);
+        await propose(retryPlacement, ++requestId.current);
+      } else {
+        setOverflow(undefined);
+        setNotice(undefined);
+        scanInput.current?.focus();
+      }
+    } catch {
+      if (retryPlacement) fail(storageError);
+      else setBatchNotice({ tone: 'error', text: storageError });
+    } finally {
+      writing.current = false;
+      setBusy(undefined);
+    }
+  }
+
+  const opening = overflow && openingForShipment(overflow.verified);
+  const scanLocked = busy === 'confirm' || busy === 'container';
+  const openContainer = (input: Omit<OpenContainerCommand, 'batchId'>) =>
+    void runContainerAction(() => service.openContainer({ ...batchQuery, ...input }), 'Новая ёмкость открыта.');
 
   return (
     <>
@@ -177,16 +233,18 @@ export function AssemblyWorkspace() {
               <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
               <div className="scan-row">
                 <input id="barcode" ref={scanInput} className="barcode" value={barcode} autoFocus required
-                  autoComplete="off" spellCheck={false} readOnly={busy === 'confirm'}
+                  autoComplete="off" spellCheck={false} readOnly={scanLocked}
                   onChange={(event) => {
+                    if (writing.current) return;
                     requestId.current++;
                     setBarcode(event.target.value);
                     setBusy(undefined);
                     setCard(undefined);
                     setOffer(undefined);
+                    setOverflow(undefined);
                     setNotice(undefined);
                   }} />
-                <button disabled={busy === 'confirm'}>Найти</button>
+                <button disabled={scanLocked}>Найти</button>
               </div>
             </form>
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
@@ -216,6 +274,7 @@ export function AssemblyWorkspace() {
                             value={draft[field]} onChange={(event) => {
                               setDraft({ ...draft, [field]: event.target.value });
                               setOffer(undefined);
+                              setOverflow(undefined);
                               setNotice(undefined);
                             }} />
                         </label>
@@ -224,6 +283,14 @@ export function AssemblyWorkspace() {
                     <button>{busy === 'prepare' ? 'Подбираем…' : 'Подобрать ёмкость'}</button>
                   </fieldset>
                 </form>
+              </div>
+            )}
+            {opening && overflow && (
+              <div className="offer">
+                <p>{directionName(opening.directionId)} · {opening.group}</p>
+                <button type="button" disabled={busy !== undefined} onClick={() => void runContainerAction(
+                  () => service.openContainer({ ...batchQuery, ...opening }), 'Новая ёмкость открыта.', overflow,
+                )}>Открыть подходящую ёмкость</button>
               </div>
             )}
             {offer && (
@@ -237,7 +304,9 @@ export function AssemblyWorkspace() {
               </div>
             )}
           </section>
-          <BatchPanel view={batch} refresh={() => void refreshBatch()} />
+          <BatchPanel view={batch} refresh={() => void refreshBatch()} disabled={busy !== undefined}
+            notice={batchNotice} service={service} run={(action, success) => void runContainerAction(action, success)}
+            onOpen={openContainer} />
         </div>
       </main>
     </>
