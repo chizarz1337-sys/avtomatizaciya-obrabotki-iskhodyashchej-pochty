@@ -99,7 +99,7 @@ summary { width: fit-content; font-size: 0.9rem; cursor: pointer; }
   @page { margin: 12mm; }
   @page container-label { size: 100mm 100mm; margin: 5mm; }
   body { color: #000; background: #fff; }
-  #root > :not(main), main > :not(.documents-panel), .documents-panel > :not(.print-document) { display: none; }
+  #root > :not(main), main > :not(.documents-panel.print-ready), .documents-panel > :not(.print-document) { display: none; }
   main, .documents-panel, .print-document { display: block; max-width: none; margin: 0; padding: 0; border: 0; }
   .print-document thead { display: table-header-group; }
   .print-document header, .print-document tr, .label-fields { break-inside: avoid; }
