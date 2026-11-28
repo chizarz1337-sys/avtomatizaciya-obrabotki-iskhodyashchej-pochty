@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { manifestId } from './dispatch-snapshot.ts';
 import { selectManifestRoutes } from './manifest-route-selection.ts';
 import { calculateManifestWeights, formatManifestWeight } from './manifest-weights.ts';
+import { createDemoAssemblyState } from './demo-assembly.ts';
+import { resolveManifestColumn } from './manifest-columns.ts';
+import { prepareManifestRouteDrafts } from './manifest-route-drafts.ts';
 
 const north = { id: 'box-north', kind: 'container', revision: 2, directionId: 'demo-north' } as const;
 const south = { id: 'box-south', kind: 'container', revision: 1, directionId: 'demo-south' } as const;
@@ -10,6 +13,50 @@ const plan = new Map([
   ['demo-north', { routeId: 'north-route', exchangePointId: 'north-ops' }],
   ['demo-south', { routeId: 'south-route', exchangePointId: 'south-ops' }],
 ]);
+
+const settings = { models: [], directionName: (id: string) => id, origin: 'Учебное ОПС' };
+
+test('готовит черновики из одной партии с отдельным брутто по маршрутам', () => {
+  const initial = createDemoAssemblyState();
+  const state = { ...initial, containers: initial.containers.map((item) => ({ ...item, status: 'closed' as const, revision: 2 })) };
+  const result = prepareManifestRouteDrafts(state, 'demo-batch', settings, plan);
+  assert.ok(result.ok);
+  assert.deepEqual(result.drafts.map(({ routeId, places, totals }) => [routeId, places[0].place.revision, totals.gross]), [
+    ['north-route', 2, { count: 1, grams: 9600 }],
+    ['south-route', 2, { count: 1, grams: 1250 }],
+  ]);
+});
+
+test('останавливает весь комплект при открытой ёмкости или неизвестном весе', () => {
+  const initial = createDemoAssemblyState();
+  assert.deepEqual(prepareManifestRouteDrafts(initial, 'demo-batch', settings, plan), {
+    ok: false, code: 'CONTAINERS_OPEN', containerIds: initial.containers.map(({ id }) => id),
+  });
+  const [first, second] = initial.containers;
+  const state = { ...initial, containers: [{ ...first, status: 'closed' as const }, { ...second, status: 'closed' as const, grossWeightGrams: 0 }] };
+  assert.deepEqual(prepareManifestRouteDrafts(state, 'demo-batch', settings, plan), {
+    ok: false, code: 'WEIGHTS_INVALID', weightIssues: [
+      { routeId: 'south-route', issues: [{ code: 'WEIGHT_MISSING', id: second.id, section: 'gross' }] },
+    ],
+  });
+});
+
+test('направляет EMS и открытые РПО в разные графы', () => {
+  assert.deepEqual(resolveManifestColumn({ kind: 'container', ems: true, category: 'simple', marks: ['government'] }), { ok: true, column: 10 });
+  assert.deepEqual(resolveManifestColumn({ kind: 'rpo-group', ems: true }), { ok: true, column: 10 });
+  assert.deepEqual(resolveManifestColumn({ kind: 'rpo-group', ems: false }), { ok: true, column: 18 });
+  assert.deepEqual(resolveManifestColumn({ kind: 'open-rpo' }), { ok: true, column: 20 });
+  assert.deepEqual(resolveManifestColumn({ kind: 'open-rpo' }, 10), { ok: false, code: 'COLUMN_INVALID', applicable: [20] });
+});
+
+test('требует выбрать одну применимую графу для нескольких отметок', () => {
+  const place = { kind: 'container', ems: false, category: 'collective', marks: ['government', 'first-class'] } as const;
+  assert.deepEqual(resolveManifestColumn(place), { ok: false, code: 'COLUMN_CHOICE_REQUIRED', applicable: [9, 11] });
+  assert.deepEqual(resolveManifestColumn(place, 11), { ok: true, column: 11 });
+  assert.deepEqual(resolveManifestColumn(place, 13), { ok: false, code: 'COLUMN_INVALID', applicable: [9, 11] });
+  assert.deepEqual(resolveManifestColumn({ ...place, marks: [] }), { ok: true, column: 13 });
+  assert.deepEqual(resolveManifestColumn({ ...place, category: undefined }), { ok: false, code: 'COLUMN_UNDETERMINED' });
+});
 
 test('разделяет места на два маршрута и сохраняет версии и пункты обмена', () => {
   assert.deepEqual(selectManifestRoutes('demo-batch', [north, south], plan), { ok: true, routes: [
