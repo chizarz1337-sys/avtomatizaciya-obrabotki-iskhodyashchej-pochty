@@ -89,6 +89,46 @@ test('новый экземпляр сервиса открывает сохра
   assert.equal(state.containers.find(({ id }) => id === command.containerId)?.grossWeightGrams, 9930);
 });
 
+test('читает старый снимок досыла без операции и списка ручной регистрации', async () => {
+  const options = { factory: new IDBFactory() };
+  const seed = createDemoAssemblyState();
+  const legacy = demoAssembly.shipments.find(({ id }) => id === 'demo-forwarded');
+  const south = seed.containers.find(({ directionId }) => directionId === 'demo-south');
+  assert.ok(legacy && south);
+  assert.equal('incomingOperation' in legacy, false);
+  const placement = { batchId: demoAssembly.batchId, shipmentId: legacy.id, containerId: south.id };
+  const oldSnapshot = {
+    ...seed,
+    containers: seed.containers.map((container) => container.id === south.id
+      ? { ...container, grossWeightGrams: 1950 }
+      : container),
+    placements: [...seed.placements, placement],
+    confirmedShipments: [legacy],
+  };
+  const store = createIndexedDbAssemblyStore(oldSnapshot, options);
+  assert.equal((await store.read()).registeredShipments, undefined);
+
+  const service = createBrowserDemoAssemblyService(options);
+  const found = await service.lookupShipment({ barcode: legacy.barcode });
+  assert.ok(found.ok);
+  assert.deepEqual(found.value.shipment, legacy);
+  const batch = await service.getBatch({ batchId: demoAssembly.batchId });
+  assert.ok(batch.ok);
+  const restored = batch.value.containers.find(({ id }) => id === south.id);
+  assert.equal(restored?.grossWeightGrams, 1950);
+  assert.deepEqual(restored?.placements.find(({ shipmentId }) => shipmentId === legacy.id)?.shipment, legacy);
+
+  const registered = await service.registerShipment({
+    barcode: 'I000000000099',
+    fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 100 },
+    confirmed: true,
+  });
+  assert.ok(registered.ok && registered.value.created);
+  const { registeredShipments, ...snapshotAfterRegistration } = await store.read();
+  assert.equal(registeredShipments?.length, 1);
+  assert.deepEqual(snapshotAfterRegistration, oldSnapshot);
+});
+
 test('два экземпляра сервиса не добавляют одно вложение дважды', async () => {
   const options = { factory: new IDBFactory() };
   const services = [createBrowserDemoAssemblyService(options), createBrowserDemoAssemblyService(options)];

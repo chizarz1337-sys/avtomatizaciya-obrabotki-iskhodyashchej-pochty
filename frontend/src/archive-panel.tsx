@@ -4,7 +4,8 @@ import type { ArchiveQuery, DispatchService, DocumentRecord, TransferReceipt } f
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { storageError } from './assembly-display.ts';
 import { DocumentPreview } from './document-preview.tsx';
-import { documentTitle, errorMessage, formatOfficeTime, PrintHistory, TransferDetails } from './dispatch-display.tsx';
+import { documentTitle, errorMessage, PrintHistory, TransferDetails } from './dispatch-display.tsx';
+import { formatOfficeTime } from './office-time.ts';
 
 const pageSize = 12;
 type ArchiveRecord = DocumentRecord & { transfer?: TransferReceipt; includedInTransfer: boolean };

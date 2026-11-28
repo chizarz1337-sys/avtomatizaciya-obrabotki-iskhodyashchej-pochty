@@ -6,12 +6,13 @@ import type {
   LookupShipmentResult, OpenContainerCommand, PreparePlacementCommand,
 } from '../../common/assembly.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
-import { directionName, fieldLabels, formatMass, formatReadiness, shipmentError, sourceLabels, storageError, typeLabels } from './assembly-display.ts';
+import { directionName, fieldLabels, formatMass, shipmentError, storageError } from './assembly-display.ts';
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
 import { ArchivePanel } from './archive-panel.tsx';
 import { ManualRegistrationForm } from './manual-registration-form.tsx';
+import { ShipmentCardDetails } from './shipment-card-details.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment } from './container-controls.tsx';
 
@@ -317,27 +318,7 @@ export function AssemblyWorkspace() {
             </>}
             {card && (
               <div className="details">
-                <h3>{typeLabels[card.shipment.type]} отправление</h3>
-                <p className="muted">{card.shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
-                {card.shipment.dataset === 'synthetic-import' &&
-                  <p className="muted">Источник данных: синтетический набор для демо.</p>}
-                {card.shipment.incomingOperation && <p className="muted">
-                  Входящая почта: {card.shipment.incomingOperation.type === 'forwarded'
-                    ? `досыл на индекс ${card.shipment.incomingOperation.destinationPostalCode}` : 'возврат'}
-                </p>}
-                {card.preparationIssue && (card.preparationIssue.code !== 'ROUTE_NOT_FOUND'
-                  || draft.destinationPostalCode.trim() === card.preparationIssue.destinationPostalCode) && (
-                  <p className="notice info" role="status">{shipmentError(card.preparationIssue)}</p>
-                )}
-                {card.conflicts.length > 0 && (
-                  <div className="notice conflict">
-                    <strong>Расхождения в данных</strong>
-                    <ul>{card.conflicts.map(({ field, values }) => (
-                      <li key={field}>{fieldLabels[field]}: {values.map(({ source, value }) =>
-                        `${sourceLabels[source]} — ${field === 'readiness' ? formatReadiness(value) : value ?? 'нет данных'}`).join('; ')}</li>
-                    ))}</ul>
-                  </div>
-                )}
+                <ShipmentCardDetails card={card} draftPostalCode={draft.destinationPostalCode} />
                 <form onSubmit={prepare}>
                   <fieldset disabled={busy !== undefined || card.shipment.type === 'unverified'}>
                     <div className="fields">
