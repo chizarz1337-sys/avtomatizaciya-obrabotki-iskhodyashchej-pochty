@@ -6,6 +6,7 @@ import type { DispatchSettings } from './dispatch-snapshot.ts';
 import { prepareManifestRouteDrafts } from './manifest-route-drafts.ts';
 import { resolveManifestColumn } from './manifest-columns.ts';
 import { normalizeManifestDetails } from './manifest-details.ts';
+import { collectRelatedManifestCandidates } from './manifest-related-candidates.ts';
 
 type ErrorCode = Exclude<DispatchError['code'], 'NOT_READY'>;
 const reject = (code: ErrorCode) => ({ result: { ok: false, error: { code } } as const });
@@ -77,7 +78,9 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
         const details = normalizeManifestDetails(command.details);
         if (!details) return reject('MANIFEST_FIELDS_INVALID');
         const places = draft.places.map(({ place }) => place);
-        const route = { id: routeId, details, assignments };
+        const relatedForms = collectRelatedManifestCandidates(assignments.map(({ containerId, exchangePointId }) =>
+          ({ id: containerId, exchangePointId })), []);
+        const route = { id: routeId, details, assignments, relatedForms };
         const documents = state.documents ?? [];
         const previous = documents.filter(({ id }) => id === draft.documentId)
           .reduce<DispatchDocument | undefined>((latest, item) => !latest || item.version > latest.version ? item : latest, undefined);

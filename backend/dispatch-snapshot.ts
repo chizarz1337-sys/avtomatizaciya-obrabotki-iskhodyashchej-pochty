@@ -81,7 +81,12 @@ export function readDispatch(state: AssemblyState, batchId: string, settings: Di
         places: routed.map(({ place }) => ({ containerId: place.containerId, revision: place.revision,
           applicableColumns: applicableColumns(manifest.classify(place)) })),
       }));
-      required.push(...routeDrafts.map(({ id }) => id));
+      for (const draft of routeDrafts) {
+        const unclassified = draft.places.filter(({ applicableColumns }) => !applicableColumns.length);
+        if (unclassified.length) blockers.push(...unclassified.map(({ containerId }) => ({ code: 'MANIFEST_CATEGORY' as const,
+          containerId, documentId: draft.id })));
+        else required.push(draft.id);
+      }
     } else if (prepared.code === 'ROUTE_SELECTION_FAILED') {
       blockers.push(...prepared.issues.map(({ position }) => ({ code: 'MANIFEST_DATA' as const, containerId: position.id })));
     } else if (prepared.code === 'WEIGHTS_INVALID') {

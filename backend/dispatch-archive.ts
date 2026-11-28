@@ -14,10 +14,10 @@ function validDate(date: string) {
 }
 
 export function createArchiveSearch(store: AssemblyStore, settings: DispatchSettings): DispatchService['searchArchive'] {
-  return async ({ containerId, manifestNumber, directionId, from, to, offset = 0, limit = 25 }: ArchiveQuery) => {
+  return async ({ containerId, manifestNumber, directionId, routeId, kind, from, to, offset = 0, limit = 25 }: ArchiveQuery) => {
     if ((from !== undefined && !validDate(from)) || (to !== undefined && !validDate(to))
       || (from && to && from > to) || !Number.isSafeInteger(offset) || offset < 0
-      || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || (kind && kind !== 'manifest' && kind !== 'label')) {
       return { ok: false, error: { code: 'INVALID_FILTER' } };
     }
 
@@ -26,11 +26,13 @@ export function createArchiveSearch(store: AssemblyStore, settings: DispatchSett
       const { records, transfer } = readDispatch(state, id, settings);
       return records.filter(({ snapshot }) => {
         const day = officeDate.format(new Date(snapshot.createdAt));
-        if ((from && day < from) || (to && day > to)
+        if ((from && day < from) || (to && day > to) || (kind && snapshot.kind !== kind)
+          || (routeId && (snapshot.kind !== 'manifest' || snapshot.route?.id !== routeId))
           || (manifestNumber && (snapshot.kind !== 'manifest' || snapshot.id !== manifestNumber.trim()))) return false;
         return documentPlaces(snapshot).some((place) => (!containerId || place.containerId === containerId.trim())
           && (!directionId || place.directionId === directionId));
-      }).map((record) => ({ ...record, transfer }));
+      }).map((record) => ({ ...record, transfer, includedInTransfer: transfer?.documents.some(({ documentId, version }) =>
+        documentId === record.snapshot.id && version === record.snapshot.version) ?? false }));
     }).sort((a, b) => b.snapshot.createdAt.localeCompare(a.snapshot.createdAt)
       || a.snapshot.id.localeCompare(b.snapshot.id) || b.snapshot.version - a.snapshot.version);
 

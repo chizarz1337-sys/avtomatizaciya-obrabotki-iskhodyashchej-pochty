@@ -47,10 +47,15 @@ export interface SaveRouteManifestCommand {
   details: RouteManifestDetails;
 }
 
+export interface RelatedManifestForms {
+  f23ByExchangePoint: readonly { exchangePointId: string; placeIds: readonly string[] }[];
+  f16ByGroup: readonly { exchangePointId: string; groupId: string; shipmentIds: readonly string[] }[];
+}
+
 export type DispatchDocument = DocumentHeader & (
   | { kind: 'label'; place: DocumentPlace }
   | { kind: 'manifest'; places: readonly DocumentPlace[]; grossWeightGrams: number; shipmentCount: number;
-      route?: { id: string; details: RouteManifestDetails;
+      route?: { id: string; details: RouteManifestDetails; relatedForms?: RelatedManifestForms;
         assignments: readonly { containerId: string; exchangePointId: string; column: number }[] } }
 );
 
@@ -76,7 +81,7 @@ export interface DocumentRecord {
 }
 
 export interface DispatchBlocker {
-  code: 'EMPTY_BATCH' | 'CONTAINER_OPEN' | 'DOCUMENT_MISSING' | 'PRINT_REQUIRED' | 'MANIFEST_DATA';
+  code: 'EMPTY_BATCH' | 'CONTAINER_OPEN' | 'DOCUMENT_MISSING' | 'PRINT_REQUIRED' | 'MANIFEST_DATA' | 'MANIFEST_CATEGORY';
   containerId?: string;
   documentId?: string;
 }
@@ -106,6 +111,8 @@ export interface ArchiveQuery {
   containerId?: string;
   manifestNumber?: string;
   directionId?: string;
+  routeId?: string;
+  kind?: DispatchDocument['kind'];
   from?: string;
   to?: string;
   offset?: number;
@@ -121,6 +128,7 @@ export interface DispatchService {
   finishPrint(attemptId: string, outcome: PrintOutcome): Promise<DispatchResult<PrintAttempt>>;
   searchArchive(query: ArchiveQuery): Promise<DispatchResult<{ records: readonly (DocumentRecord & {
     transfer?: TransferReceipt;
+    includedInTransfer: boolean;
   })[]; total: number }>>;
   transferBatch(batchId: string, expectedDocuments?: readonly DocumentReference[]): Promise<DispatchResult<TransferReceipt>>;
 }

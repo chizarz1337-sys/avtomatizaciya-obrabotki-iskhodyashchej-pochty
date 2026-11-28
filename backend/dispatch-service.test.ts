@@ -107,6 +107,9 @@ test('маршрутные версии независимы, реквизиты
   assert.ok(northV1?.snapshot.kind === 'manifest');
   assert.deepEqual(northV1.snapshot.route?.details, details);
   assert.equal(northV1.snapshot.route?.assignments[0].column, 13);
+  assert.deepEqual(northV1.snapshot.route?.relatedForms, {
+    f23ByExchangePoint: [{ exchangePointId: 'north-ops', placeIds: [north.id] }], f16ByGroup: [],
+  });
   await markPrinted(service, northV1);
   assert.equal((await service.transferBatch(batchId)).ok, false);
   value(await service.saveRouteManifest({ batchId, routeId: southDraft.routeId, expectedVersion: 0, places: southDraft.places, details }));
@@ -123,7 +126,31 @@ test('маршрутные версии независимы, реквизиты
   const reopened = createBrowserDemoAssemblyService(options, true);
   const archive = value(await reopened.searchArchive({ manifestNumber: northDraft.id }));
   assert.deepEqual(archive.records.map(({ snapshot, current }) => [snapshot.version, current]), [[2, true], [1, false]]);
+  assert.deepEqual(archive.records.map(({ includedInTransfer }) => includedInTransfer), [true, false]);
+  assert.deepEqual(value(await reopened.searchArchive({ routeId: northDraft.routeId, kind: 'manifest' })), archive);
+  assert.equal(value(await reopened.searchArchive({ kind: 'label' })).total, 2);
+  assert.equal(value(await reopened.searchArchive({ routeId: northDraft.routeId, directionId: south.directionId })).total, 0);
   assert.deepEqual(value(await reopened.transferBatch(batchId)), receipt);
+});
+
+test('учебный мешок без классификации блокирует только оформление соответствующего маршрута', async () => {
+  const service = createBrowserDemoAssemblyService({ factory: new IDBFactory() }, true);
+  value(await service.getDispatch(batchId));
+  const changed = await service.changeContainerModel({ batchId, ...reference(south), modelId: 'demo-canvas-bag' });
+  assert.ok(changed.ok);
+  assert.ok((await service.closeContainer({ batchId, ...reference(changed.value.containers[0]), tareNumber: 'TEST-BAG' })).ok);
+  assert.ok((await service.closeContainer({ batchId, ...reference(north) })).ok);
+  const view = value(await service.generateDocuments(batchId));
+  const northDraft = view.routeDrafts?.find(({ routeId }) => routeId === 'north-route');
+  const southDraft = view.routeDrafts?.find(({ routeId }) => routeId === 'south-route');
+  assert.ok(northDraft && southDraft);
+  const details = { exchangeBoxes: 0, exchangeBags: 0, departedAt: '', escort: '', credential: '', dispatchSeal: '' };
+  assert.deepEqual(view.blockers.find(({ code }) => code === 'MANIFEST_CATEGORY'), {
+    code: 'MANIFEST_CATEGORY', containerId: south.id, documentId: southDraft.id,
+  });
+  assert.deepEqual(await service.saveRouteManifest({ batchId, routeId: southDraft.routeId, expectedVersion: 0, places: southDraft.places, details }),
+    { ok: false, error: { code: 'MANIFEST_COLUMN_INVALID' } });
+  assert.ok((await service.saveRouteManifest({ batchId, routeId: northDraft.routeId, expectedVersion: 0, places: northDraft.places, details })).ok);
 });
 
 test('correction preserves old forms, requires new prints and transfer is permanent and idempotent', async () => {
@@ -164,6 +191,7 @@ test('correction preserves old forms, requires new prints and transfer is perman
   const archived = value(await reopened.searchArchive({ containerId: north.id, directionId: north.directionId }));
   assert.equal(archived.total, 4);
   assert.ok(archived.records.every(({ transfer }) => transfer?.id === receipt.id));
+  assert.equal(archived.records.filter(({ includedInTransfer }) => includedInTransfer).length, 2);
   const deniedPrint = await reopened.startPrint(documentRef(newVersions[0]));
   assert.ok(!deniedPrint.ok && deniedPrint.error.code === 'TRANSFERRED');
   const deniedCorrection = await reopened.reopenForCorrection(batchId, { containerId: north.id, containerRevision: 4 });

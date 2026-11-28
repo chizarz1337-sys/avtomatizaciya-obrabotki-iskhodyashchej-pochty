@@ -1,3 +1,5 @@
+import type { RelatedManifestForms } from '../common/documents.ts';
+
 interface AddressedPlace {
   id: string;
   exchangePointId: string;
@@ -11,7 +13,7 @@ export interface OpenRpoForManifest extends AddressedPlace {
 export function collectRelatedManifestCandidates(
   places: readonly AddressedPlace[],
   openRpo: readonly OpenRpoForManifest[],
-) {
+): RelatedManifestForms {
   const byPoint = new Map<string, string[]>();
   const groupsByPoint = new Map<string, Map<string, string[]>>();
   for (const { id, exchangePointId } of places) {

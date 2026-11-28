@@ -7,16 +7,18 @@ import { DocumentPreview } from './document-preview.tsx';
 import { documentTitle, errorMessage, formatOfficeTime, PrintHistory, TransferDetails } from './dispatch-display.tsx';
 
 const pageSize = 12;
-type ArchiveRecord = DocumentRecord & { transfer?: TransferReceipt };
+type ArchiveRecord = DocumentRecord & { transfer?: TransferReceipt; includedInTransfer: boolean };
 type ArchiveView = { kind: 'loading' } | { kind: 'error'; message: string }
   | { kind: 'ready'; records: readonly ArchiveRecord[]; total: number };
 
 function readFilters(form: HTMLFormElement): ArchiveQuery {
   const data = new FormData(form);
   const field = (name: string) => String(data.get(name) ?? '').trim() || undefined;
+  const kind = field('kind');
   return {
     containerId: field('containerId'), manifestNumber: field('manifestNumber'),
     from: field('from'), to: field('to'), directionId: field('directionId'),
+    routeId: field('routeId'), kind: kind === 'manifest' || kind === 'label' ? kind : undefined,
   };
 }
 
@@ -25,6 +27,7 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
   const [view, setView] = useState<ArchiveView>({ kind: 'loading' });
   const [selected, select] = useState<ArchiveRecord>();
   const form = useRef<HTMLFormElement>(null);
+  const selectedButton = useRef<HTMLButtonElement>(null);
   const offset = query.offset ?? 0;
 
   useEffect(() => {
@@ -69,6 +72,19 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
               {demoAssembly.directions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
+          <label>Вид документа
+            <select name="kind">
+              <option value="">Все документы</option>
+              <option value="manifest">Накладная ф. 23-а</option>
+              <option value="label">Ярлык</option>
+            </select>
+          </label>
+          <label>Маршрут накладной
+            <select name="routeId">
+              <option value="">Все маршруты</option>
+              {demoAssembly.directions.map(({ routeId, name }) => <option key={routeId} value={routeId}>{name}</option>)}
+            </select>
+          </label>
         </div>
         <div className="container-actions">
           <button type="submit">Найти в архиве</button>
@@ -83,10 +99,12 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
           <ul className="document-list">
             {view.records.map((record) => (
               <li key={`${record.snapshot.id}:${record.snapshot.version}`}>
-                <button type="button" className="secondary" aria-pressed={record === selected} onClick={() => select(record)}>
+                <button type="button" className="secondary" aria-pressed={record === selected}
+                  onClick={(event) => { selectedButton.current = event.currentTarget; select(record); }}>
                   {documentTitle(record.snapshot)} · {record.snapshot.id} · версия {record.snapshot.version}
                 </button>
-                <span>{record.transfer ? 'Передана' : 'В работе'} · {record.current ? 'Актуальная версия' : 'Устаревшая версия'}</span>
+                <span>{record.includedInTransfer ? 'Передана' : record.transfer ? 'Версия не вошла в вывоз' : 'В работе'}
+                  {' · '}{record.current ? 'Актуальная версия' : 'Устаревшая версия'}</span>
               </li>
             ))}
           </ul>
@@ -100,6 +118,9 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
       ) : <p role="status">Документы не найдены.</p>)}
       {selected && (
         <div className="archive-preview">
+          <button className="secondary" type="button" onClick={() => { select(undefined); selectedButton.current?.focus(); }}>
+            Закрыть предпросмотр
+          </button>
           <DocumentPreview document={selected.snapshot} />
           <PrintHistory attempts={selected.attempts} />
           {selected.transfer && <TransferDetails receipt={selected.transfer} />}

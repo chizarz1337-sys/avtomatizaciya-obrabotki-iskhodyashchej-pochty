@@ -1,5 +1,6 @@
 import type { DispatchDocument } from '../../common/documents.ts';
 import { ContainerLabel } from './container-label.tsx';
+import { RelatedManifestPreview } from './related-manifest-preview.tsx';
 import { formatOfficeTime } from './dispatch-display.tsx';
 import { formatManifestWeight } from '../../backend/manifest-weights.ts';
 const kilograms = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
@@ -22,7 +23,7 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
     }
   }
 
-  return (
+  return (<>
     <article className="print-document" aria-label="Печатная форма">
       <header>
         <p>Учебный образец</p>
@@ -62,5 +63,8 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
       <p>Места по группам: {[...groupCounts].map(([group, count]) => `${group} — ${count}`).join('; ')}</p>
       <p>Сдал ____________________ &emsp; Принял ____________________</p>
     </article>
+    {route?.relatedForms && <RelatedManifestPreview key={`${document.id}:${document.version}`}
+      forms={route.relatedForms} places={document.places} />}
+  </>
   );
 }

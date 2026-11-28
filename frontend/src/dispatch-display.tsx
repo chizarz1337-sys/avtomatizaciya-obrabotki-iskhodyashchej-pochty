@@ -35,6 +35,7 @@ export function blockerMessage(blocker: DispatchBlocker) {
     case 'DOCUMENT_MISSING': return `Сформируйте документ ${blocker.documentId}.`;
     case 'PRINT_REQUIRED': return `Подтвердите печать ${blocker.documentId}.`;
     case 'MANIFEST_DATA': return `Уточните маршрут и массу ёмкости ${blocker.containerId}.`;
+    case 'MANIFEST_CATEGORY': return `Уточните категорию ёмкости ${blocker.containerId} для ф. 23-а.`;
   }
 }
 
