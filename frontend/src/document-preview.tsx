@@ -2,10 +2,13 @@ import type { DispatchDocument } from '../../common/documents.ts';
 import { formatMass } from './assembly-display.ts';
 
 import { formatOfficeTime } from './dispatch-display.tsx';
+import { formatManifestWeight } from '../../backend/manifest-weights.ts';
 const kilograms = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
 export function DocumentPreview({ document }: { document: DispatchDocument }) {
   const isLabel = document.kind === 'label';
+  const route = document.kind === 'manifest' ? document.route : undefined;
+  const columns = new Map(route?.assignments.map(({ containerId, column }) => [containerId, column]));
   const destinations = isLabel ? document.place.directionName
     : [...new Set(document.places.map(({ directionName }) => directionName))].join(', ');
 
@@ -38,18 +41,27 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
         </dl>
       ) : (
         <>
+          {route && <dl className="label-fields">
+            <dt>Обменная тара</dt><dd>Коробок: {route.details.exchangeBoxes}, мешков: {route.details.exchangeBags}</dd>
+            <dt>Отправление</dt><dd>{route.details.departedAt ? formatOfficeTime(route.details.departedAt) : '—'}</dd>
+            <dt>Сопровождение</dt><dd>{route.details.escort || '—'}</dd>
+            <dt>Удостоверение</dt><dd>{route.details.credential || '—'}</dd>
+            <dt>Пломба вывоза</dt><dd>{route.details.dispatchSeal || '—'}</dd>
+          </dl>}
           <table>
-            <thead><tr><th>ШИ ёмкости</th><th>Направление</th><th>Тара / группы</th><th>Вложений</th><th>Брутто, кг</th></tr></thead>
+            <thead><tr><th>ШИ ёмкости</th><th>Направление</th><th>Тара / группы</th><th>Вложений</th><th>Брутто, кг</th>
+              {route && <th>Графа</th>}</tr></thead>
             <tbody>{document.places.map((place) => (
               <tr key={place.containerId}>
                 <td className="barcode">{place.containerId}</td><td>{place.directionName}</td>
                 <td>{place.modelName} / {place.groups.join(', ')}</td>
-                <td>{place.shipmentCount}</td><td>{kilograms.format(place.grossWeightGrams / 1000)}</td>
+                <td>{place.shipmentCount}</td><td>{route ? formatManifestWeight(place.grossWeightGrams) : kilograms.format(place.grossWeightGrams / 1000)}</td>
+                {route && <td>{columns.get(place.containerId)}</td>}
               </tr>
             ))}</tbody>
           </table>
           <p>Всего мест: {document.places.length} · Вложений: {document.shipmentCount}
-            {' · Брутто: '}{kilograms.format(document.grossWeightGrams / 1000)} кг</p>
+            {' · Брутто: '}{route ? formatManifestWeight(document.grossWeightGrams) : kilograms.format(document.grossWeightGrams / 1000)} кг</p>
           <p>Места по группам: {[...groupCounts].map(([group, count]) => `${group} — ${count}`).join('; ')}</p>
           <p>Сдал ____________________ &emsp; Принял ____________________</p>
         </>

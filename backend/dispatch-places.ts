@@ -1,0 +1,41 @@
+import type { ContainerModel } from '../common/assembly.ts';
+import type { DocumentPlace } from '../common/documents.ts';
+import type { AssemblyState } from './assembly-store.ts';
+import type { ColumnPosition } from './manifest-columns.ts';
+import type { ManifestRouteDestination } from './manifest-route-selection.ts';
+
+export interface DispatchSettings {
+  models: readonly ContainerModel[];
+  directionName(id: string): string;
+  origin: string;
+  manifest?: {
+    destinations: ReadonlyMap<string, ManifestRouteDestination>;
+    classify(place: DocumentPlace): ColumnPosition;
+  };
+}
+
+export function collectPlaces(state: AssemblyState, batchId: string, settings: DispatchSettings) {
+  const counts = new Map<string, number>();
+  for (const placement of state.placements) {
+    if (placement.batchId !== batchId) continue;
+    counts.set(placement.containerId, (counts.get(placement.containerId) ?? 0) + 1);
+  }
+  const containers = state.containers.filter((container) => container.batchId === batchId && counts.has(container.id));
+  const open = containers.filter(({ status }) => status === 'open').map(({ id }) => id);
+  const closed: DocumentPlace[] = containers
+    .filter(({ status }) => status === 'closed')
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((container) => ({
+      containerId: container.id,
+      revision: container.revision,
+      directionId: container.directionId,
+      directionName: settings.directionName(container.directionId),
+      modelName: settings.models.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Тара',
+      groups: container.allowedGroups,
+      grossWeightGrams: container.grossWeightGrams,
+      shipmentCount: counts.get(container.id) ?? 0,
+      sealNumber: container.sealNumber,
+    }));
+  const openDirections = containers.filter(({ status }) => status === 'open').map(({ directionId }) => directionId);
+  return { open, openDirections, closed };
+}

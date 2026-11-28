@@ -18,7 +18,7 @@ import { containerError, openingForShipment } from './container-controls.tsx';
 type Card = Extract<LookupShipmentResult, { ok: true }>['value'];
 type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number };
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
-const service = createBrowserDemoAssemblyService();
+const service = createBrowserDemoAssemblyService(undefined, true);
 const batchQuery = { batchId: demoAssembly.batchId };
 const editableFields: ReadonlyArray<keyof EditableShipmentFields> = ['kind', 'destinationPostalCode', 'weightGrams'];
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DispatchService, DispatchView, DocumentReference, DocumentRecord, PrintOutcome } from '../../common/documents.ts';
+import type { DispatchService, DispatchView, DocumentReference, DocumentRecord, PrintOutcome, SaveRouteManifestCommand } from '../../common/documents.ts';
 import { formatMass, storageError } from './assembly-display.ts';
 import { DocumentPreview } from './document-preview.tsx';
+import { RouteManifestForm } from './route-manifest-form.tsx';
 
 import { blockerMessage, documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
 
@@ -53,7 +54,7 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
   const pending = record?.attempts.find(({ status }) => status === 'pending');
   const correctablePlace = record?.current && record.snapshot.kind === 'label' ? record.snapshot.place : undefined;
   const transferred = Boolean(view?.transfer);
-  const manifest = confirmation?.find(({ snapshot }) => snapshot.kind === 'manifest')?.snapshot;
+  const manifests = confirmation?.flatMap(({ snapshot }) => snapshot.kind === 'manifest' ? [snapshot] : []) ?? [];
   const locked = busy || disabled;
 
   async function print() {
@@ -94,6 +95,23 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
     });
   }
 
+  async function saveRoute(command: SaveRouteManifestCommand) {
+    await run(async () => {
+      const result = await service.saveRouteManifest(command);
+      if (!result.ok) {
+        report(errorMessage(result.error), true);
+        if (result.error.code === 'STATE_CHANGED') await refresh();
+        return;
+      }
+      setView(result.value);
+      const saved = result.value.records.find(({ snapshot, current }) => current && snapshot.kind === 'manifest'
+        && snapshot.route?.id === command.routeId);
+      if (saved) select({ documentId: saved.snapshot.id, version: saved.snapshot.version });
+      onDocumentsChanged();
+      report('Маршрутная накладная сохранена.');
+    });
+  }
+
   return (
     <section className="panel documents-panel" aria-labelledby="documents-title">
       <div className="section-heading">
@@ -108,12 +126,20 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
             report(errorMessage(result.error), true);
             await refresh();
           }
-        })}>Сформировать документы</button>
+        })}>{view?.routeDrafts ? 'Сформировать ярлыки' : 'Сформировать документы'}</button>
       </div>
       {status && <p role={status.error ? 'alert' : 'status'} className={`notice ${status.error ? 'error' : 'info'}`}>{status.message}</p>}
       {!view && <button type="button" disabled={locked} onClick={() => void run(refresh)}>Обновить документы</button>}
       {view && !view.records.length && <p>Сформируйте ярлыки после закрытия ёмкостей.</p>}
       {view?.transfer && <TransferDetails receipt={view.transfer} />}
+      {!transferred && view?.routeDrafts?.map((draft) => {
+        const previous = view.records.find(({ snapshot }) => snapshot.id === draft.id && snapshot.version === draft.latestVersion)?.snapshot;
+        const route = previous?.kind === 'manifest' ? previous.route : undefined;
+        return <RouteManifestForm key={`${draft.id}:${draft.latestVersion}:${draft.places.map((p) => `${p.containerId}@${p.revision}`).join(',')}`}
+          batchId={batchId} draft={draft} details={route?.details}
+          columns={route && new Map(route.assignments.map(({ containerId, column }) => [containerId, column]))}
+          disabled={locked} onSave={(command) => void saveRoute(command)} />;
+      })}
       {view && !view.transfer && (
         <div className="transfer-controls">
           {view.blockers.length > 0 ? (
@@ -124,7 +150,8 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
                 return <li key={`${blocker.code}:${blocker.containerId ?? blocker.documentId ?? ''}`}>
                   {blockerMessage(blocker)}{' '}
                   {blocker.containerId && <a href={`#container-${blocker.containerId}`}>К ёмкости</a>}
-                  {blocker.code === 'DOCUMENT_MISSING' && <a href="#generate-documents">К формированию</a>}
+                  {blocker.code === 'DOCUMENT_MISSING' && <a href={view.routeDrafts?.some(({ id }) => id === blocker.documentId)
+                    ? `#route-manifest-${blocker.documentId}` : '#generate-documents'}>К формированию</a>}
                   {blocker.code === 'PRINT_REQUIRED' && blockedRecord && (
                     <button className="secondary" type="button" disabled={locked} onClick={() =>
                       select({ documentId: blockedRecord.snapshot.id, version: blockedRecord.snapshot.version })
@@ -140,8 +167,9 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
           {confirmation && (
             <section className="notice info" aria-labelledby="transfer-title">
               <h3 id="transfer-title">Подтвердите передачу партии</h3>
-              {manifest?.kind === 'manifest' && <p>Мест: {manifest.places.length} · Вложений: {manifest.shipmentCount}
-                {' · Брутто: '}{formatMass(manifest.grossWeightGrams)}</p>}
+              {manifests.length > 0 && <p>Мест: {manifests.reduce((sum, item) => sum + item.places.length, 0)}
+                {' · Вложений: '}{manifests.reduce((sum, item) => sum + item.shipmentCount, 0)}
+                {' · Брутто: '}{formatMass(manifests.reduce((sum, item) => sum + item.grossWeightGrams, 0))}</p>}
               <ul>{confirmation.map(({ snapshot }) => <li key={snapshot.id}>
                 {documentTitle(snapshot)} · {snapshot.id} · версия {snapshot.version}
               </li>)}</ul>

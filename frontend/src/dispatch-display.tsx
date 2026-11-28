@@ -22,6 +22,8 @@ export function errorMessage(error: DispatchError) {
     case 'ATTEMPT_FINISHED': return 'Результат попытки уже зарегистрирован.';
     case 'STATE_CHANGED': return 'Данные изменились. Проверьте актуальный состав и подтвердите действие заново.';
     case 'INVALID_FILTER': return 'Проверьте даты и параметры поиска.';
+    case 'MANIFEST_FIELDS_INVALID': return 'Проверьте количества обменной тары и время отправления.';
+    case 'MANIFEST_COLUMN_INVALID': return 'Подтвердите одну из допустимых граф для каждой ёмкости.';
     case 'NOT_READY': return 'Партия пока не готова к передаче.';
   }
 }
@@ -32,6 +34,7 @@ export function blockerMessage(blocker: DispatchBlocker) {
     case 'CONTAINER_OPEN': return `Закройте ёмкость ${blocker.containerId}.`;
     case 'DOCUMENT_MISSING': return `Сформируйте документ ${blocker.documentId}.`;
     case 'PRINT_REQUIRED': return `Подтвердите печать ${blocker.documentId}.`;
+    case 'MANIFEST_DATA': return `Уточните маршрут и массу ёмкости ${blocker.containerId}.`;
   }
 }
 

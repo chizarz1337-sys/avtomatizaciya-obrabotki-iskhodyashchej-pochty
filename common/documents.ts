@@ -20,9 +20,36 @@ interface DocumentHeader {
   origin: string;
 }
 
+export interface RouteManifestDetails {
+  exchangeBoxes: number;
+  exchangeBags: number;
+  departedAt: string;
+  escort: string;
+  credential: string;
+  dispatchSeal: string;
+}
+
+export interface RouteManifestDraft {
+  id: string;
+  routeId: string;
+  name: string;
+  latestVersion: number;
+  places: readonly { containerId: string; revision: number; applicableColumns: readonly number[] }[];
+}
+
+export interface SaveRouteManifestCommand {
+  batchId: string;
+  routeId: string;
+  expectedVersion: number;
+  places: readonly { containerId: string; revision: number; column?: number }[];
+  details: RouteManifestDetails;
+}
+
 export type DispatchDocument = DocumentHeader & (
   | { kind: 'label'; place: DocumentPlace }
-  | { kind: 'manifest'; places: readonly DocumentPlace[]; grossWeightGrams: number; shipmentCount: number }
+  | { kind: 'manifest'; places: readonly DocumentPlace[]; grossWeightGrams: number; shipmentCount: number;
+      route?: { id: string; details: RouteManifestDetails;
+        assignments: readonly { containerId: string; exchangePointId: string; column: number }[] } }
 );
 
 export interface DocumentReference {
@@ -47,7 +74,7 @@ export interface DocumentRecord {
 }
 
 export interface DispatchBlocker {
-  code: 'EMPTY_BATCH' | 'CONTAINER_OPEN' | 'DOCUMENT_MISSING' | 'PRINT_REQUIRED';
+  code: 'EMPTY_BATCH' | 'CONTAINER_OPEN' | 'DOCUMENT_MISSING' | 'PRINT_REQUIRED' | 'MANIFEST_DATA';
   containerId?: string;
   documentId?: string;
 }
@@ -62,12 +89,13 @@ export interface TransferReceipt {
 export interface DispatchView {
   records: readonly DocumentRecord[];
   blockers: readonly DispatchBlocker[];
+  routeDrafts?: readonly RouteManifestDraft[];
   transfer?: TransferReceipt;
 }
 
 export type DispatchError =
   | { code: 'BATCH_NOT_FOUND' | 'TRANSFERRED' | 'DOCUMENT_STALE' | 'ATTEMPT_NOT_FOUND'
-    | 'ATTEMPT_FINISHED' | 'STATE_CHANGED' | 'INVALID_FILTER' }
+    | 'ATTEMPT_FINISHED' | 'STATE_CHANGED' | 'INVALID_FILTER' | 'MANIFEST_FIELDS_INVALID' | 'MANIFEST_COLUMN_INVALID' }
   | { code: 'NOT_READY'; blockers: readonly DispatchBlocker[] };
 
 export type DispatchResult<T> = { ok: true; value: T } | { ok: false; error: DispatchError };
@@ -85,6 +113,7 @@ export interface ArchiveQuery {
 export interface DispatchService {
   getDispatch(batchId: string): Promise<DispatchResult<DispatchView>>;
   generateDocuments(batchId: string): Promise<DispatchResult<DispatchView>>;
+  saveRouteManifest(command: SaveRouteManifestCommand): Promise<DispatchResult<DispatchView>>;
   reopenForCorrection(batchId: string, container: ContainerReference): Promise<DispatchResult<DispatchView>>;
   startPrint(reference: DocumentReference): Promise<DispatchResult<PrintAttempt>>;
   finishPrint(attemptId: string, outcome: PrintOutcome): Promise<DispatchResult<PrintAttempt>>;

@@ -57,6 +57,46 @@ test('forms snapshot closed places once, sum gross mass once and persist attempt
   assert.deepEqual(printed.attempts.map(({ status }) => status), ['failed', 'printed', 'cancelled']);
 });
 
+test('маршрутные версии независимы, реквизиты и графы сохраняются, вывоз требует весь комплект', async () => {
+  const options = { factory: new IDBFactory() };
+  const service = createBrowserDemoAssemblyService(options, true);
+  await closeContainers(service);
+  const initial = value(await service.generateDocuments(batchId));
+  const [northDraft, southDraft] = initial.routeDrafts ?? [];
+  assert.equal(initial.records.length, 2);
+  assert.equal(northDraft?.routeId, 'north-route');
+  assert.equal(southDraft?.routeId, 'south-route');
+  const details = { exchangeBoxes: 2, exchangeBags: 0, departedAt: '2026-11-27T13:00+03:00', escort: 'Учебное сопровождение', credential: 'TEST-1', dispatchSeal: 'TEST-SEAL' };
+  const northSave = { batchId, routeId: northDraft.routeId, expectedVersion: 0, places: northDraft.places, details };
+  assert.deepEqual(await service.saveRouteManifest({ ...northSave, details: { ...details, exchangeBoxes: -1 } }),
+    { ok: false, error: { code: 'MANIFEST_FIELDS_INVALID' } });
+  assert.deepEqual(await service.saveRouteManifest({ ...northSave, places: northDraft.places.map((item) => ({ ...item, column: 10 })) }),
+    { ok: false, error: { code: 'MANIFEST_COLUMN_INVALID' } });
+  const northSaved = value(await service.saveRouteManifest(northSave));
+  assert.deepEqual(value(await service.saveRouteManifest(northSave)), northSaved);
+  const northV1 = northSaved.records.find(({ snapshot }) => snapshot.id === northDraft.id);
+  assert.ok(northV1?.snapshot.kind === 'manifest');
+  assert.deepEqual(northV1.snapshot.route?.details, details);
+  assert.equal(northV1.snapshot.route?.assignments[0].column, 13);
+  await markPrinted(service, northV1);
+  assert.equal((await service.transferBatch(batchId)).ok, false);
+  value(await service.saveRouteManifest({ batchId, routeId: southDraft.routeId, expectedVersion: 0, places: southDraft.places, details }));
+  const changed = { ...details, dispatchSeal: 'TEST-2' };
+  const updated = value(await service.saveRouteManifest({ ...northSave, expectedVersion: 1, details: changed }));
+  assert.deepEqual(await service.saveRouteManifest(northSave), { ok: false, error: { code: 'STATE_CHANGED' } });
+  assert.deepEqual(await service.startPrint(documentRef(northV1)), { ok: false, error: { code: 'DOCUMENT_STALE' } });
+  assert.deepEqual(updated.records.filter(({ current, snapshot }) => current && snapshot.kind === 'manifest').map(({ snapshot }) => [snapshot.id, snapshot.version]),
+    [[southDraft.id, 1], [northDraft.id, 2]]);
+  for (const item of updated.records.filter(({ current }) => current)) await markPrinted(service, item);
+  const receipt = value(await service.transferBatch(batchId));
+  assert.equal(receipt.documents.length, 4);
+  assert.ok(receipt.documents.some(({ documentId, version }) => documentId === northDraft.id && version === 2));
+  const reopened = createBrowserDemoAssemblyService(options, true);
+  const archive = value(await reopened.searchArchive({ manifestNumber: northDraft.id }));
+  assert.deepEqual(archive.records.map(({ snapshot, current }) => [snapshot.version, current]), [[2, true], [1, false]]);
+  assert.deepEqual(value(await reopened.transferBatch(batchId)), receipt);
+});
+
 test('correction preserves old forms, requires new prints and transfer is permanent and idempotent', async () => {
   const options = { factory: new IDBFactory() };
   const service = createBrowserDemoAssemblyService(options);

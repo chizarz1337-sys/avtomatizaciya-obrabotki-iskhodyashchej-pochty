@@ -1,6 +1,6 @@
 import type { AssemblyState } from './assembly-store.ts';
-import { collectPlaces } from './dispatch-snapshot.ts';
-import type { DispatchSettings } from './dispatch-snapshot.ts';
+import { collectPlaces } from './dispatch-places.ts';
+import type { DispatchSettings } from './dispatch-places.ts';
 import { selectManifestRoutes } from './manifest-route-selection.ts';
 import type { ManifestRouteDestination } from './manifest-route-selection.ts';
 import { calculateManifestWeights } from './manifest-weights.ts';

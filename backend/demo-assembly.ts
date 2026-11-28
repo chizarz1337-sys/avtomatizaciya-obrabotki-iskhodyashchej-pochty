@@ -36,7 +36,7 @@ export function createDemoAssemblyState(): AssemblyState {
   });
 }
 
-export function createDemoAssemblyService(store: AssemblyStore = createMemoryAssemblyStore(createDemoAssemblyState())) {
+export function createDemoAssemblyService(store: AssemblyStore = createMemoryAssemblyStore(createDemoAssemblyState()), routeManifests = false) {
   const sources: readonly SourceShipment['source'][] = ['registration', 'incoming'];
   const providers = sources.map((source) => {
     const records: SourceShipment[] = demoAssembly.shipments
@@ -65,6 +65,13 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
       models: demoContainerModels,
       directionName: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.name ?? id,
       origin: 'Учебное ОПС 000001',
+      ...(routeManifests ? { manifest: {
+        destinations: new Map([
+          ['demo-north', { routeId: 'north-route', exchangePointId: 'north-ops' }],
+          ['demo-south', { routeId: 'south-route', exchangePointId: 'south-ops' }],
+        ]),
+        classify: () => ({ kind: 'container' as const, ems: false, category: 'collective' as const, marks: [] }),
+      } } : {}),
     },
     initialPlacements: new Map(demoAssembly.shipments
       .filter(({ id }) => demoAssembly.placements.some(({ shipmentId }) => shipmentId === id))
@@ -72,6 +79,6 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
   });
 }
 
-export function createBrowserDemoAssemblyService(options?: IndexedDbAssemblyOptions) {
-  return createDemoAssemblyService(createIndexedDbAssemblyStore(createDemoAssemblyState(), options));
+export function createBrowserDemoAssemblyService(options?: IndexedDbAssemblyOptions, routeManifests = false) {
+  return createDemoAssemblyService(createIndexedDbAssemblyStore(createDemoAssemblyState(), options), routeManifests);
 }

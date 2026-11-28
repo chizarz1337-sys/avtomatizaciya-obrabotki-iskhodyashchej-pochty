@@ -10,12 +10,12 @@ const categoryColumns = {
 type SpecialMark = keyof typeof specialColumns;
 type Category = keyof typeof categoryColumns;
 type ManifestColumn = typeof specialColumns[SpecialMark] | typeof categoryColumns[Category] | 10 | 18 | 20;
-type ColumnPosition =
+export type ColumnPosition =
   | { kind: 'open-rpo' }
   | { kind: 'rpo-group'; ems: boolean }
   | { kind: 'container'; ems: boolean; category?: Category; marks: readonly SpecialMark[] };
 
-function applicableColumns(position: ColumnPosition): readonly ManifestColumn[] {
+export function applicableColumns(position: ColumnPosition): readonly ManifestColumn[] {
   if (position.kind === 'open-rpo') return [20];
   if (position.ems) return [10];
   if (position.kind === 'rpo-group') return [18];
