@@ -28,15 +28,23 @@ export function isCurrent(document: DispatchDocument, places: ReturnType<typeof 
   const { route } = document;
   const manifest = settings?.manifest;
   if (!route && manifest) return false;
+  if (route && (!manifest || document.origin !== settings.origin)) return false;
   const closed = route && manifest
     ? places.closed.filter(({ directionId }) => manifest.destinations.get(directionId)?.routeId === route.id)
     : places.closed;
   const hasOpen = route && manifest
     ? places.openDirections.some((directionId) => manifest.destinations.get(directionId)?.routeId === route.id)
     : places.open.length > 0;
-  return !hasOpen && document.places.length === closed.length
+  const samePlaces = !hasOpen && document.places.length === closed.length
     && document.places.every((place, index) => place.containerId === closed[index].containerId
       && place.revision === closed[index].revision);
+  if (!samePlaces || !route || !manifest) return samePlaces;
+  const byContainer = new Map(route.assignments.map((assignment) => [assignment.containerId, assignment]));
+  return byContainer.size === closed.length && closed.every((place) => {
+    const assignment = byContainer.get(place.containerId);
+    if (!assignment || assignment.exchangePointId !== manifest.destinations.get(place.directionId)?.exchangePointId) return false;
+    return applicableColumns(manifest.classify(place)).some((column) => column === assignment.column);
+  });
 }
 
 export function readDispatch(state: AssemblyState, batchId: string, settings: DispatchSettings): DispatchView {

@@ -81,7 +81,7 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
         const documents = state.documents ?? [];
         const previous = documents.filter(({ id }) => id === draft.documentId)
           .reduce<DispatchDocument | undefined>((latest, item) => !latest || item.version > latest.version ? item : latest, undefined);
-        if (previous?.kind === 'manifest'
+        if (previous?.kind === 'manifest' && previous.origin === settings.origin
           && JSON.stringify(previous.route) === JSON.stringify(route)
           && JSON.stringify(previous.places) === JSON.stringify(places)) {
           return { result: ok(readDispatch(state, batchId, settings)) };

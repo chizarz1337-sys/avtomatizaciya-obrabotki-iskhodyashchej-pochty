@@ -7,6 +7,9 @@ import { demoAssembly } from '../common/assembly.fixtures.ts';
 import { createBrowserDemoAssemblyService, createDemoAssemblyService, createDemoAssemblyState } from './demo-assembly.ts';
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
+import { collectPlaces, isCurrent } from './dispatch-snapshot.ts';
+import type { DispatchSettings } from './dispatch-snapshot.ts';
+import type { DispatchDocument } from '../common/documents.ts';
 
 const { batchId } = demoAssembly;
 const [north, south] = demoAssembly.containers;
@@ -28,6 +31,32 @@ async function markPrinted(service: AssemblyService, record: DocumentRecord) {
   const attempt = value(await service.startPrint(documentRef(record)));
   return value(await service.finishPrint(attempt.id, 'printed'));
 }
+
+test('смена пункта обмена, графы или ОПС делает сохранённый маршрут устаревшим', () => {
+  const initial = createDemoAssemblyState();
+  const state = { ...initial, containers: initial.containers.map((item) => ({ ...item, status: 'closed' as const })) };
+  const settings: DispatchSettings = {
+    origin: 'Учебное ОПС', models: [], directionName: (id) => id,
+    manifest: { destinations: new Map([['demo-north', { routeId: 'north', exchangePointId: 'point-1' }]]),
+      classify: () => ({ kind: 'container', category: 'collective', ems: false, marks: [] }) },
+  };
+  const places = collectPlaces(state, batchId, settings);
+  const document: DispatchDocument = {
+    kind: 'manifest', id: 'MANIFEST-TEST', version: 1, batchId, createdAt: demoAssembly.now, origin: settings.origin,
+    places: [places.closed[0]], grossWeightGrams: 9600, shipmentCount: 1,
+    route: { id: 'north', assignments: [{ containerId: north.id, exchangePointId: 'point-1', column: 13 }],
+      details: { exchangeBoxes: 0, exchangeBags: 0, departedAt: '', escort: '', credential: '', dispatchSeal: '' } },
+  };
+  assert.equal(isCurrent(document, places, settings), true);
+  assert.equal(isCurrent(document, places, { ...settings, origin: 'Другое ОПС' }), false);
+  assert.ok(settings.manifest);
+  const moved = { ...settings, manifest: { ...settings.manifest,
+    destinations: new Map([['demo-north', { routeId: 'north', exchangePointId: 'point-2' }]]) } };
+  assert.equal(isCurrent(document, places, moved), false);
+  const recategorized: DispatchSettings = { ...settings, manifest: { ...settings.manifest,
+    classify: () => ({ kind: 'container', category: 'registered', ems: false, marks: [] }) } };
+  assert.equal(isCurrent(document, places, recategorized), false);
+});
 
 test('forms snapshot closed places once, sum gross mass once and persist attempts across reopening', async () => {
   const options = { factory: new IDBFactory() };
