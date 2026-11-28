@@ -20,6 +20,7 @@ import type { DispatchSettings } from './dispatch-snapshot.ts';
 import { normalizeBarcode, resolveShipment } from './shipment-sources.ts';
 import type { ShipmentProvider } from './shipment-sources.ts';
 import { shipmentReadinessIssue } from './shipment-readiness.ts';
+import { fitsDirectionAndGroup, projectContainerGross } from './container-placement-rules.ts';
 
 interface AssemblyOptions {
   providers: readonly ShipmentProvider[];
@@ -116,8 +117,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
   function isCompatible(container: ContainerSummary, batchId: string, input: PlacementInput) {
     return container.batchId === batchId
       && container.status === 'open'
-      && container.directionId === input.directionId
-      && container.allowedGroups.includes(input.group);
+      && fitsDirectionAndGroup(container, input.directionId, input.group);
   }
 
   function capacityError(container: ContainerSummary, projectedGrossWeightGrams: number): PlacementError {
@@ -200,15 +200,13 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       const candidates = state.containers
         .filter((container) => isCompatible(container, command.batchId, input))
         .sort((left, right) => left.id.localeCompare(right.id));
-      const container = candidates.find(
-        (candidate) => candidate.grossWeightGrams + input.fields.weightGrams <= candidate.maxGrossWeightGrams,
-      );
-      if (container) {
-        return { ok: true, value: { container, projectedGrossWeightGrams: container.grossWeightGrams + input.fields.weightGrams } };
+      for (const container of candidates) {
+        const projection = projectContainerGross(container, input.fields.weightGrams);
+        if (projection.fits) return { ok: true, value: { container, projectedGrossWeightGrams: projection.grossWeightGrams } };
       }
 
       const first = candidates[0];
-      if (first) return { ok: false, error: capacityError(first, first.grossWeightGrams + input.fields.weightGrams) };
+      if (first) return { ok: false, error: capacityError(first, projectContainerGross(first, input.fields.weightGrams).grossWeightGrams) };
       return { ok: false, error: { code: 'NO_COMPATIBLE_CONTAINER', directionId: input.directionId } };
     },
 
@@ -227,8 +225,8 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
           return { result: { ok: false, error: { code: 'NO_COMPATIBLE_CONTAINER', directionId: input.directionId } } };
         }
 
-        const grossWeightGrams = current.grossWeightGrams + input.fields.weightGrams;
-        if (grossWeightGrams > current.maxGrossWeightGrams) {
+        const { grossWeightGrams, fits } = projectContainerGross(current, input.fields.weightGrams);
+        if (!fits) {
           return { result: { ok: false, error: capacityError(current, grossWeightGrams) } };
         }
 

@@ -3,6 +3,7 @@ import type {
   ContainerReference, ContainerSummary, RemovePlacementCommand, ShipmentCard, ShipmentGroup,
 } from '../common/assembly.ts';
 import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
+import { fitsDirectionAndGroup, projectContainerGross } from './container-placement-rules.ts';
 
 interface ContainerOptions {
   store: AssemblyStore;
@@ -83,12 +84,11 @@ export function createContainerOperations({
         const target = openedContainer(state, command.batchId, destination);
         if ('code' in target) return rejected(target);
         const group = groupsByKind.get(shipment?.fields.kind ?? '');
-        if (source.id === target.id || source.directionId !== target.directionId || !group
-          || !target.allowedGroups.includes(group)) {
+        if (source.id === target.id || !group || !fitsDirectionAndGroup(target, source.directionId, group)) {
           return rejected({ code: 'INCOMPATIBLE_CONTAINER', containerId: target.id });
         }
-        const grossWeightGrams = target.grossWeightGrams + weight;
-        if (grossWeightGrams > target.maxGrossWeightGrams) {
+        const { grossWeightGrams, fits } = projectContainerGross(target, weight);
+        if (!fits) {
           return rejected({
             code: 'CAPACITY_EXCEEDED', containerId: target.id,
             projectedGrossWeightGrams: grossWeightGrams, maxGrossWeightGrams: target.maxGrossWeightGrams,

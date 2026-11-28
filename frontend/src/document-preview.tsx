@@ -13,10 +13,16 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
     : [...new Set(document.places.map(({ directionName }) => directionName))].join(', ');
 
   const groupCounts = new Map<string, number>();
+  const columnTotals = new Map<number, { count: number; grams: number }>();
   if (document.kind === 'manifest') {
-    for (const { groups } of document.places) {
+    for (const { groups, containerId, grossWeightGrams } of document.places) {
       const groupLabel = groups.join(', ');
       groupCounts.set(groupLabel, (groupCounts.get(groupLabel) ?? 0) + 1);
+      const column = columns.get(containerId);
+      if (column !== undefined) {
+        const total = columnTotals.get(column) ?? { count: 0, grams: 0 };
+        columnTotals.set(column, { count: total.count + 1, grams: total.grams + grossWeightGrams });
+      }
     }
   }
 
@@ -60,6 +66,12 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
               </tr>
             ))}</tbody>
           </table>
+          {columnTotals.size > 0 && <table aria-label="Итоги по графам">
+            <thead><tr><th>Графа</th><th>Количество мест</th><th>Брутто по графе, кг</th></tr></thead>
+            <tbody>{[...columnTotals].sort(([a], [b]) => a - b).map(([column, total]) => <tr key={column}>
+              <td>{column}</td><td>{total.count}</td><td>{formatManifestWeight(total.grams)}</td>
+            </tr>)}</tbody>
+          </table>}
           <p>Всего мест: {document.places.length} · Вложений: {document.shipmentCount}
             {' · Брутто: '}{route ? formatManifestWeight(document.grossWeightGrams) : kilograms.format(document.grossWeightGrams / 1000)} кг</p>
           <p>Места по группам: {[...groupCounts].map(([group, count]) => `${group} — ${count}`).join('; ')}</p>

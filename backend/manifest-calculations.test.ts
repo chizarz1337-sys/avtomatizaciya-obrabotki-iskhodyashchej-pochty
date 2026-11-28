@@ -6,6 +6,7 @@ import { calculateManifestWeights, formatManifestWeight } from './manifest-weigh
 import { createDemoAssemblyState } from './demo-assembly.ts';
 import { resolveManifestColumn } from './manifest-columns.ts';
 import { prepareManifestRouteDrafts } from './manifest-route-drafts.ts';
+import { collectRelatedManifestCandidates } from './manifest-related-candidates.ts';
 
 const north = { id: 'box-north', kind: 'container', revision: 2, directionId: 'demo-north' } as const;
 const south = { id: 'box-south', kind: 'container', revision: 1, directionId: 'demo-south' } as const;
@@ -15,6 +16,23 @@ const plan = new Map([
 ]);
 
 const settings = { models: [], directionName: (id: string) => id, origin: 'Учебное ОПС' };
+
+test('группирует кандидаты ф. 23 по пункту, а ф. 16 по открытым РПО группы', () => {
+  const places = [{ id: 'box-1', exchangePointId: 'north' }, { id: 'box-2', exchangePointId: 'north' },
+    { id: 'box-3', exchangePointId: 'south' }];
+  assert.deepEqual(collectRelatedManifestCandidates(places, []), {
+    f23ByExchangePoint: [{ exchangePointId: 'north', placeIds: ['box-1', 'box-2'] }, { exchangePointId: 'south', placeIds: ['box-3'] }],
+    f16ByGroup: [],
+  });
+  assert.deepEqual(collectRelatedManifestCandidates(places, [
+    { id: 'rpo-1', exchangePointId: 'north', groupId: 'group-1' },
+    { id: 'rpo-2', exchangePointId: 'north', groupId: 'group-1' },
+    { id: 'rpo-3', exchangePointId: 'south', groupId: 'group-1' },
+  ]).f16ByGroup, [
+    { exchangePointId: 'north', groupId: 'group-1', shipmentIds: ['rpo-1', 'rpo-2'] },
+    { exchangePointId: 'south', groupId: 'group-1', shipmentIds: ['rpo-3'] },
+  ]);
+});
 
 test('готовит черновики из одной партии с отдельным брутто по маршрутам', () => {
   const initial = createDemoAssemblyState();
