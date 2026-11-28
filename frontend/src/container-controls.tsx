@@ -5,9 +5,10 @@ import type {
 } from '../../common/assembly.ts';
 import { demoAssembly, demoContainerModels } from '../../common/assembly.fixtures.ts';
 import { directionName, formatMass } from './assembly-display.ts';
+import { modelAllowsGroups, projectModelGross } from '../../backend/container-placement-rules.ts';
 
 type Opening = Omit<OpenContainerCommand, 'batchId'>;
-type ContainerService = Pick<AssemblyService, 'closeContainer' | 'movePlacement' | 'removePlacement'>;
+type ContainerService = Pick<AssemblyService, 'closeContainer' | 'movePlacement' | 'removePlacement' | 'changeContainerModel' | 'deleteEmptyContainer'>;
 export type RunContainerAction = (action: () => Promise<ContainerOperationResult>, success: string) => void;
 
 function shipmentGroup(kind: string): ShipmentGroup | undefined {
@@ -15,13 +16,17 @@ function shipmentGroup(kind: string): ShipmentGroup | undefined {
   return Object.hasOwn(groups, kind) ? groups[kind] : undefined;
 }
 
-export function openingForShipment(fields: EditableShipmentFields): Opening | undefined {
+export function openingsForShipment(fields: EditableShipmentFields): Opening[] {
   const direction = demoAssembly.directions.find(({ postalCode }) => postalCode === fields.destinationPostalCode.trim());
   const group = shipmentGroup(fields.kind.trim());
-  if (!direction || !group) return;
-  const model = demoContainerModels.find((item) => item.allowedGroups.includes(group)
-    && item.tareWeightGrams + fields.weightGrams <= item.maxGrossWeightGrams);
-  if (model) return { directionId: direction.id, group, modelId: model.id };
+  if (!direction || !group) return [];
+  return demoContainerModels.filter((model) => modelAllowsGroups(model, [group]) && projectModelGross(model, fields.weightGrams).fits)
+    .map(({ id }) => ({ directionId: direction.id, group, modelId: id }));
+}
+
+export function modelOptionLabel(modelId: string) {
+  const model = demoContainerModels.find(({ id }) => id === modelId);
+  return model ? `${model.name} · тара ${formatMass(model.tareWeightGrams)} · до ${formatMass(model.maxGrossWeightGrams)}` : modelId;
 }
 
 export function containerError(error: ContainerOperationError): string {
@@ -33,6 +38,8 @@ export function containerError(error: ContainerOperationError): string {
     case 'STATE_CHANGED': return 'Ёмкость изменилась. Список обновлён. Проверьте данные перед повтором.';
     case 'CONTAINER_NOT_OPEN': return 'Ёмкость уже закрыта.';
     case 'EMPTY_CONTAINER': return 'Добавьте вложение перед закрытием ёмкости.';
+    case 'CONTAINER_NOT_EMPTY': return 'Удалить можно только пустую ёмкость.';
+    case 'TARE_NUMBER_REQUIRED': return 'Укажите номер тары перед закрытием мешка.';
     case 'INVALID_CONTAINER_WEIGHT': return 'Масса ёмкости не соответствует составу или лимиту.';
     case 'PLACEMENT_NOT_FOUND': return 'Вложения больше нет в этой ёмкости.';
     case 'PLACEMENT_WEIGHT_UNKNOWN': return 'Масса вложения неизвестна. Состав не изменён.';
@@ -69,7 +76,7 @@ export function OpenContainerForm({ disabled, onOpen }: { disabled: boolean; onO
           </label>
           <label>Модель тары
             <select value={model?.id ?? ''} onChange={(event) => setModel(event.target.value)}>
-              {models.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              {models.map(({ id }) => <option key={id} value={id}>{modelOptionLabel(id)}</option>)}
             </select>
           </label>
           <button disabled={!model}>Открыть</button>
@@ -80,6 +87,36 @@ export function OpenContainerForm({ disabled, onOpen }: { disabled: boolean; onO
 }
 
 const reference = ({ id, revision }: BatchContainer) => ({ containerId: id, containerRevision: revision });
+
+export function EditContainerForm({ container, service, run, disabled }: {
+  container: BatchContainer; service: ContainerService; run: RunContainerAction; disabled: boolean;
+}) {
+  const [modelId, setModelId] = useState('');
+  const choices = demoContainerModels.filter((model) => model.id !== container.modelId && modelAllowsGroups(model, container.allowedGroups));
+  const model = choices.find(({ id }) => id === modelId);
+  const net = container.tareWeightGrams === undefined ? undefined : container.grossWeightGrams - container.tareWeightGrams;
+  const projection = model && net !== undefined ? projectModelGross(model, net) : undefined;
+  const command = { batchId: container.batchId, ...reference(container) };
+  return <div className="container-controls">
+    {choices.length > 0 && <details>
+      <summary>Изменить модель</summary>
+      <form onSubmit={(event) => { event.preventDefault(); if (model) run(
+        () => service.changeContainerModel({ ...command, modelId: model.id }), 'Модель тары изменена.'); }}>
+        <fieldset disabled={disabled}>
+          <label>Новая модель<select value={modelId} onChange={(event) => setModelId(event.target.value)}>
+            <option value="">Выберите модель</option>
+            {choices.map(({ id }) => <option key={id} value={id}>{modelOptionLabel(id)}</option>)}
+          </select></label>
+          {projection && <p>Брутто после смены: {formatMass(projection.grossWeightGrams)}{!projection.fits && ' · превышен лимит'}</p>}
+          <button type="submit" disabled={!model || projection?.fits === false}>Сменить модель</button>
+        </fieldset>
+      </form>
+    </details>}
+    {!container.placements.length && <button type="button" className="secondary" disabled={disabled} onClick={() =>
+      run(() => service.deleteEmptyContainer(command), `Ёмкость ${container.id} удалена.`)
+    }>Удалить пустую ёмкость</button>}
+  </div>;
+}
 
 export function PlacementControls({ container, containers, placement, service, run, disabled }: {
   container: BatchContainer;
@@ -141,18 +178,24 @@ export function CloseContainerForm({ container, service, run, disabled }: {
   disabled: boolean;
 }) {
   if (!container.placements.length) return <p className="muted">Добавьте вложение перед закрытием.</p>;
+  const requiresNumber = demoContainerModels.find(({ id }) => id === container.modelId)?.requiresTareNumber;
 
   return (
     <details className="container-controls">
       <summary>Закрыть ёмкость</summary>
       <form onSubmit={(event) => {
         event.preventDefault();
-        const sealNumber = String(new FormData(event.currentTarget).get('seal') ?? '').trim();
-        run(() => service.closeContainer({ batchId: container.batchId, ...reference(container), sealNumber }),
+        const data = new FormData(event.currentTarget);
+        const sealNumber = String(data.get('seal') ?? '').trim();
+        const tareNumber = String(data.get('tareNumber') ?? '').trim();
+        run(() => service.closeContainer({ batchId: container.batchId, ...reference(container), sealNumber, tareNumber }),
           `Ёмкость ${container.id} закрыта.`);
       }}>
         <fieldset disabled={disabled}>
           <p>Вложений: {container.placements.length} · {formatMass(container.grossWeightGrams)}</p>
+          <label>{requiresNumber ? 'Номер тары' : 'Номер тары, если есть'}
+            <input name="tareNumber" required={requiresNumber} defaultValue={container.tareNumber} />
+          </label>
           <label>Номер пломбы, если есть <input name="seal" /></label>
           <button>Подтвердить закрытие</button>
         </fieldset>

@@ -19,14 +19,21 @@ export const demoContainerModels: readonly ContainerModel[] = [{
   allowedGroups: ['ПК', 'ПО'],
   tareWeightGrams: 50,
   maxGrossWeightGrams: 10000,
+}, {
+  id: 'demo-canvas-bag',
+  name: 'Учебный брезентовый мешок',
+  allowedGroups: ['ПК', 'ПО'],
+  tareWeightGrams: 500,
+  maxGrossWeightGrams: 10000,
+  requiresTareNumber: true,
 }];
 
 export const demoAssembly = {
   now: '2026-11-27T12:00:00+03:00',
   batchId,
   directions: [
-    { id: 'demo-north', name: 'Учебное направление Север', postalCode: '000101' },
-    { id: 'demo-south', name: 'Учебное направление Юг', postalCode: '000201' },
+    { id: 'demo-north', name: 'Учебное направление Север', postalCode: '000101', routeId: 'north-route', exchangePointId: 'north-ops' },
+    { id: 'demo-south', name: 'Учебное направление Юг', postalCode: '000201', routeId: 'south-route', exchangePointId: 'south-ops' },
   ],
   groupsByKind: { Письмо: 'ПК', Посылка: 'ПО' } satisfies Record<string, ShipmentGroup>,
   shipments: [

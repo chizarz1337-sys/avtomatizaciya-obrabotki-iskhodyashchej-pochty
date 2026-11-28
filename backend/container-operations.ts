@@ -3,7 +3,8 @@ import type {
   ContainerReference, ContainerSummary, RemovePlacementCommand, ShipmentCard, ShipmentGroup,
 } from '../common/assembly.ts';
 import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
-import { fitsDirectionAndGroup, projectContainerGross } from './container-placement-rules.ts';
+import { fitsDirectionAndGroup, projectContainerGross, modelAllowsGroups, projectModelGross } from './container-placement-rules.ts';
+import { allocateContainerNumber, rememberContainerNumber } from './container-numbering.ts';
 
 interface ContainerOptions {
   store: AssemblyStore;
@@ -14,7 +15,7 @@ interface ContainerOptions {
   initialPlacements?: ReadonlyMap<string, ShipmentCard>;
 }
 
-type ContainerOperations = Pick<AssemblyService, 'openContainer' | 'movePlacement' | 'removePlacement' | 'closeContainer'>;
+type ContainerOperations = Pick<AssemblyService, 'openContainer' | 'movePlacement' | 'removePlacement' | 'closeContainer' | 'changeContainerModel' | 'deleteEmptyContainer'>;
 
 function openedContainer(state: AssemblyState, batchId: string, reference: ContainerReference) {
   const { containerId, containerRevision } = reference;
@@ -47,6 +48,21 @@ export function createContainerOperations({
   const directions = new Set(directionsByPostalCode.values());
   const placedShipment = (state: AssemblyState, id: string) =>
     state.confirmedShipments.find((shipment) => shipment.id === id) ?? initialPlacements.get(id);
+
+  const contentsOf = (state: AssemblyState, container: ContainerSummary) => state.placements.filter(({ containerId, batchId }) =>
+    containerId === container.id && batchId === container.batchId);
+
+  function netWeight(state: AssemblyState, contents: ReturnType<typeof contentsOf>) {
+    let grams = 0;
+    for (const { shipmentId } of contents) {
+      const weight = placedShipment(state, shipmentId)?.fields.weightGrams;
+      if (weight == null || !Number.isSafeInteger(weight) || weight <= 0) {
+        return { code: 'PLACEMENT_WEIGHT_UNKNOWN', shipmentId } as const;
+      }
+      grams += weight;
+    }
+    return grams;
+  }
 
   function update(
     batchId: string,
@@ -109,17 +125,14 @@ export function createContainerOperations({
           return rejected({ code: 'INVALID_DIRECTION', directionId: command.directionId });
         }
         const model = containerModels.find(({ id }) => id === command.modelId);
-        if (!model || !model.allowedGroups.includes(command.group)) {
+        if (!model || !modelAllowsGroups(model, [command.group])) {
           return rejected({ code: 'INVALID_MODEL', modelId: command.modelId });
         }
-        const prefix = new Date(now()).toISOString().slice(2, 10).replaceAll('-', '') + '000001';
-        const existing = new Set(state.containers.map(({ id }) => id));
-        let sequence = 1;
-        while (sequence <= 9999 && existing.has(prefix + String(sequence).padStart(4, '0'))) sequence++;
-        if (sequence > 9999) return rejected({ code: 'CONTAINER_NUMBER_EXHAUSTED' });
+        const number = allocateContainerNumber(state, now());
+        if (!number) return rejected({ code: 'CONTAINER_NUMBER_EXHAUSTED' });
 
         const container: ContainerSummary = {
-          id: prefix + String(sequence).padStart(4, '0'),
+          id: number.id,
           batchId: command.batchId,
           directionId: command.directionId,
           revision: 1,
@@ -132,18 +145,45 @@ export function createContainerOperations({
         };
         return {
           result: { ok: true, value: { containers: [container] } },
-          nextState: { ...state, containers: [...state.containers, container] },
+          nextState: { ...state, containerSequences: number.sequences, containers: [...state.containers, container] },
         };
       });
     },
     movePlacement: (command) => changePlacement(command, command.target),
     removePlacement: (command) => changePlacement(command),
+    changeContainerModel(command) {
+      return update(command.batchId, (state) => {
+        const container = openedContainer(state, command.batchId, command);
+        if ('code' in container) return rejected(container);
+        const model = containerModels.find(({ id }) => id === command.modelId);
+        if (!model || !modelAllowsGroups(model, container.allowedGroups)) return rejected({ code: 'INVALID_MODEL', modelId: command.modelId });
+        if (container.modelId === model.id) return { result: { ok: true, value: { containers: [container] } } };
+        const payload = netWeight(state, contentsOf(state, container));
+        if (typeof payload !== 'number') return rejected(payload);
+        const { grossWeightGrams, fits } = projectModelGross(model, payload);
+        if (!fits) return rejected({ code: 'CAPACITY_EXCEEDED', containerId: container.id,
+          projectedGrossWeightGrams: grossWeightGrams, maxGrossWeightGrams: model.maxGrossWeightGrams });
+        return saved(state, [{ ...container, revision: container.revision + 1, modelId: model.id,
+          grossWeightGrams, tareWeightGrams: model.tareWeightGrams, maxGrossWeightGrams: model.maxGrossWeightGrams,
+          tareNumber: undefined, sealNumber: undefined }]);
+      });
+    },
+    deleteEmptyContainer(command) {
+      return update(command.batchId, (state) => {
+        const container = openedContainer(state, command.batchId, command);
+        if ('code' in container) return rejected(container);
+        if (contentsOf(state, container).length) return rejected({ code: 'CONTAINER_NOT_EMPTY', containerId: container.id });
+        return { result: { ok: true, value: { containers: [] } }, nextState: { ...state,
+          containerSequences: rememberContainerNumber(state.containerSequences, container.id),
+          containers: state.containers.filter(({ id }) => id !== container.id),
+        } };
+      });
+    },
     closeContainer(command) {
       return update(command.batchId, (state) => {
         const container = openedContainer(state, command.batchId, command);
         if ('code' in container) return rejected(container);
-        const contents = state.placements.filter(({ containerId, batchId }) =>
-          containerId === container.id && batchId === command.batchId);
+        const contents = contentsOf(state, container);
         if (!contents.length) {
           return rejected({ code: 'EMPTY_CONTAINER', containerId: container.id });
         }
@@ -152,21 +192,18 @@ export function createContainerOperations({
           ? id === container.modelId
           : tareWeightGrams === container.tareWeightGrams && maxGrossWeightGrams === container.maxGrossWeightGrams);
         if (!model) return rejected({ code: 'INVALID_MODEL', modelId: container.modelId ?? '' });
-        let expectedGross = model.tareWeightGrams;
-        for (const { shipmentId } of contents) {
-          const weight = placedShipment(state, shipmentId)?.fields.weightGrams;
-          if (weight == null || !Number.isSafeInteger(weight) || weight <= 0) {
-            return rejected({ code: 'PLACEMENT_WEIGHT_UNKNOWN', shipmentId });
-          }
-          expectedGross += weight;
-        }
-        if (container.grossWeightGrams !== expectedGross || expectedGross > model.maxGrossWeightGrams) {
+        const tareNumber = (command.tareNumber ?? container.tareNumber)?.trim() || undefined;
+        if (model.requiresTareNumber && !tareNumber) return rejected({ code: 'TARE_NUMBER_REQUIRED', containerId: container.id });
+        const payload = netWeight(state, contents);
+        if (typeof payload !== 'number') return rejected(payload);
+        const projection = projectModelGross(model, payload);
+        if (container.grossWeightGrams !== projection.grossWeightGrams || !projection.fits) {
           return rejected({ code: 'INVALID_CONTAINER_WEIGHT', containerId: container.id });
         }
 
         return saved(state, [{
           ...container, modelId: model.id, status: 'closed', revision: container.revision + 1,
-          sealNumber: command.sealNumber?.trim() || undefined,
+          tareNumber, sealNumber: command.sealNumber?.trim() || undefined,
         }]);
       });
     },

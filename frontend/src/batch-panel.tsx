@@ -1,7 +1,7 @@
 import type { AssemblyService, BatchSnapshot, OpenContainerCommand } from '../../common/assembly.ts';
 import { demoContainerModels } from '../../common/assembly.fixtures.ts';
 import { directionName, formatMass, formatPercent } from './assembly-display.ts';
-import { CloseContainerForm, OpenContainerForm, PlacementControls } from './container-controls.tsx';
+import { CloseContainerForm, EditContainerForm, OpenContainerForm, PlacementControls } from './container-controls.tsx';
 import type { RunContainerAction } from './container-controls.tsx';
 
 export type BatchView = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; batch: BatchSnapshot };
@@ -42,6 +42,7 @@ export function BatchPanel({ view, refresh, disabled, notice, service, run, onOp
                   {' · '}{container.allowedGroups.join(', ')}
                 </p>
                 {container.sealNumber && <p className="muted">Пломба: {container.sealNumber}</p>}
+                {container.tareNumber && <p className="muted">Номер тары: {container.tareNumber}</p>}
                 <div className="mass-row">
                   <span>{formatMass(container.grossWeightGrams)} / {formatMass(container.maxGrossWeightGrams)}</span>
                   <strong>{formatPercent(container.fillPercent)}</strong>
@@ -67,7 +68,10 @@ export function BatchPanel({ view, refresh, disabled, notice, service, run, onOp
                   {!container.placements.length && <p className="muted">Ёмкость пуста.</p>}
                 </details>
                 {view.batch.status === 'open' && container.status === 'open' &&
-                  <CloseContainerForm container={container} service={service} run={run} disabled={disabled} />}
+                  <>
+                    <EditContainerForm container={container} service={service} run={run} disabled={disabled} />
+                    <CloseContainerForm container={container} service={service} run={run} disabled={disabled} />
+                  </>}
               </article>
             ))}
           </div>

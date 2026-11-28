@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDBFactory } from 'fake-indexeddb';
 import type { AssemblyService, ContainerSummary } from '../common/assembly.ts';
-import { demoAssembly } from '../common/assembly.fixtures.ts';
-import { createBrowserDemoAssemblyService, createDemoAssemblyService } from './demo-assembly.ts';
+import { demoAssembly, demoContainerModels } from '../common/assembly.fixtures.ts';
+import { createBrowserDemoAssemblyService, createDemoAssemblyService, createDemoAssemblyState } from './demo-assembly.ts';
+import { allocateContainerNumber } from './container-numbering.ts';
+import { projectModelGross } from './container-placement-rules.ts';
 
 const batch = { batchId: demoAssembly.batchId };
 const north = demoAssembly.containers[0];
@@ -28,6 +30,61 @@ async function placeOverflow(service: AssemblyService) {
   if (!prepared.ok) return prepared;
   return service.confirmPlacement({ ...command, ...reference(prepared.value.container) });
 }
+
+test('смена тары проверяет массу и версию, а номер мешка попадает в снимок ярлыка', async () => {
+  const service = createDemoAssemblyService();
+  const modelId = 'demo-canvas-bag';
+  assert.deepEqual(await service.openContainer({ ...batch, directionId: 'unknown', group: 'ПО', modelId }),
+    { ok: false, error: { code: 'INVALID_DIRECTION', directionId: 'unknown' } });
+  assert.deepEqual(await service.openContainer({ ...batch, directionId: south.directionId, group: 'EMS', modelId }),
+    { ok: false, error: { code: 'INVALID_MODEL', modelId } });
+  assert.deepEqual(await service.changeContainerModel({ ...batch, ...reference(north), modelId }), {
+    ok: false, error: { code: 'CAPACITY_EXCEEDED', containerId: north.id, projectedGrossWeightGrams: 10050, maxGrossWeightGrams: 10000 },
+  });
+  const changed = await service.changeContainerModel({ ...batch, ...reference(south), modelId });
+  assert.ok(changed.ok);
+  const bag = changed.value.containers[0];
+  assert.equal(bag.grossWeightGrams, 1700);
+  assert.deepEqual(await service.closeContainer({ ...batch, ...reference(south) }), { ok: false, error: { code: 'STATE_CHANGED', containerId: south.id } });
+  assert.deepEqual(await service.closeContainer({ ...batch, ...reference(bag), tareNumber: ' ' }), {
+    ok: false, error: { code: 'TARE_NUMBER_REQUIRED', containerId: south.id },
+  });
+  const closed = await service.closeContainer({ ...batch, ...reference(bag), tareNumber: ' TEST-BAG ' });
+  assert.ok(closed.ok);
+  const generated = await service.generateDocuments(batch.batchId);
+  assert.ok(generated.ok);
+  const { snapshot } = generated.value.records[0];
+  assert.ok(snapshot.kind === 'label');
+  assert.equal(snapshot.place.tareNumber, 'TEST-BAG');
+  assert.equal(snapshot.place.grossWeightGrams, 1700);
+  const model = demoContainerModels.find(({ id }) => id === modelId);
+  assert.ok(model);
+  assert.equal(projectModelGross(model, 9500).fits, true);
+  assert.equal(projectModelGross(model, 9501).fits, false);
+});
+
+test('удаляет только пустую открытую тару и не переиспользует номер после перезагрузки', async () => {
+  const options = { factory: new IDBFactory() };
+  const service = createBrowserDemoAssemblyService(options);
+  const disposable = await openNorth(service);
+  assert.deepEqual(await service.deleteEmptyContainer({ ...batch, ...reference(north) }), {
+    ok: false, error: { code: 'CONTAINER_NOT_EMPTY', containerId: north.id },
+  });
+  assert.ok((await service.deleteEmptyContainer({ ...batch, ...reference(disposable) })).ok);
+  assert.deepEqual(await service.deleteEmptyContainer({ ...batch, ...reference(disposable) }), {
+    ok: false, error: { code: 'STATE_CHANGED', containerId: disposable.id },
+  });
+  const reopened = createBrowserDemoAssemblyService(options);
+  assert.equal((await openNorth(reopened)).id, '2611270000010004');
+});
+
+test('выдаёт номер по московской дате и отказывает при исчерпании диапазона', () => {
+  const state = createDemoAssemblyState();
+  const midnight = Date.parse('2026-11-27T21:00:00Z');
+  assert.equal(allocateContainerNumber(state, midnight - 1)?.id, '2611270000010003');
+  assert.equal(allocateContainerNumber(state, midnight)?.id, '2611280000010001');
+  assert.equal(allocateContainerNumber({ ...state, containerSequences: { '261128000001': 9999 } }, midnight), undefined);
+});
 
 test('открывает тару после переполнения и сохраняет закрытие в IndexedDB', async () => {
   const options = { factory: new IDBFactory() };

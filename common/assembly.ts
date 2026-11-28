@@ -51,6 +51,7 @@ export interface ContainerSummary {
   maxGrossWeightGrams: number;
   tareWeightGrams?: number;
   modelId?: string;
+  tareNumber?: string;
   sealNumber?: string;
 }
 
@@ -112,6 +113,7 @@ export interface ContainerModel {
   allowedGroups: readonly ShipmentGroup[];
   tareWeightGrams: number;
   maxGrossWeightGrams: number;
+  requiresTareNumber?: boolean;
 }
 
 export interface OpenContainerCommand {
@@ -139,6 +141,15 @@ export interface MovePlacementCommand extends RemovePlacementCommand {
 export interface CloseContainerCommand extends ContainerReference {
   batchId: string;
   sealNumber?: string;
+  tareNumber?: string;
+}
+
+export interface EditContainerCommand extends ContainerReference {
+  batchId: string;
+}
+
+export interface ChangeContainerModelCommand extends EditContainerCommand {
+  modelId: string;
 }
 
 export type ContainerOperationError =
@@ -149,6 +160,7 @@ export type ContainerOperationError =
   | { code: 'STATE_CHANGED'; containerId: string }
   | { code: 'CONTAINER_NOT_OPEN'; containerId: string }
   | { code: 'EMPTY_CONTAINER'; containerId: string }
+  | { code: 'CONTAINER_NOT_EMPTY' | 'TARE_NUMBER_REQUIRED'; containerId: string }
   | { code: 'INVALID_CONTAINER_WEIGHT'; containerId: string }
   | { code: 'PLACEMENT_NOT_FOUND'; shipmentId: string }
   | { code: 'PLACEMENT_WEIGHT_UNKNOWN'; shipmentId: string }
@@ -208,6 +220,8 @@ export interface AssemblyService extends DispatchService {
   movePlacement(command: MovePlacementCommand): Promise<ContainerOperationResult>;
   removePlacement(command: RemovePlacementCommand): Promise<ContainerOperationResult>;
   closeContainer(command: CloseContainerCommand): Promise<ContainerOperationResult>;
+  changeContainerModel(command: ChangeContainerModelCommand): Promise<ContainerOperationResult>;
+  deleteEmptyContainer(command: EditContainerCommand): Promise<ContainerOperationResult>;
   getBatch(command: GetBatchCommand): Promise<GetBatchResult>;
   lookupShipment(command: LookupShipmentCommand): Promise<LookupShipmentResult>;
   registerShipment(command: RegisterShipmentCommand): Promise<RegisterShipmentResult>;

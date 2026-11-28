@@ -5,10 +5,12 @@ export interface DocumentPlace {
   revision: number;
   directionId: string;
   directionName: string;
+  modelId?: string;
   modelName: string;
   groups: readonly string[];
   grossWeightGrams: number;
   shipmentCount: number;
+  tareNumber?: string;
   sealNumber?: string;
 }
 

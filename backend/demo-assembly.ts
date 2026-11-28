@@ -66,11 +66,9 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
       directionName: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.name ?? id,
       origin: 'Учебное ОПС 000001',
       ...(routeManifests ? { manifest: {
-        destinations: new Map([
-          ['demo-north', { routeId: 'north-route', exchangePointId: 'north-ops' }],
-          ['demo-south', { routeId: 'south-route', exchangePointId: 'south-ops' }],
-        ]),
-        classify: () => ({ kind: 'container' as const, ems: false, category: 'collective' as const, marks: [] }),
+        destinations: new Map(demoAssembly.directions.map(({ id, routeId, exchangePointId }) => [id, { routeId, exchangePointId }])),
+        classify: (place) => ({ kind: 'container' as const, ems: false,
+          category: place.modelId === 'demo-canvas-bag' ? undefined : 'collective' as const, marks: [] }),
       } } : {}),
     },
     initialPlacements: new Map(demoAssembly.shipments

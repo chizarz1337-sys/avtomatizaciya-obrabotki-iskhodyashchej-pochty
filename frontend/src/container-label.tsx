@@ -14,6 +14,7 @@ export function ContainerLabel({ document }: { document: Extract<DispatchDocumen
     <dl className="label-fields">
       <dt>Куда</dt><dd><strong>{place.directionName}</strong></dd>
       <dt>Тара</dt><dd>{place.modelName}</dd>
+      {place.tareNumber && <><dt>Номер тары</dt><dd>{place.tareNumber}</dd></>}
       <dt>Состав</dt><dd>{place.groups.join(', ')} · {place.shipmentCount} влож.</dd>
       {place.sealNumber && <><dt>Пломба №</dt><dd>{place.sealNumber}</dd></>}
       <dt>Масса брутто</dt><dd><strong>{kilograms} кг {grams} г</strong></dd>

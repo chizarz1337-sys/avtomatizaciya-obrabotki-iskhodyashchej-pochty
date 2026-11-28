@@ -13,7 +13,7 @@ import { DocumentsPanel } from './documents-panel.tsx';
 import { ArchivePanel } from './archive-panel.tsx';
 import { ManualRegistrationForm } from './manual-registration-form.tsx';
 import type { BatchView } from './batch-panel.tsx';
-import { containerError, openingForShipment } from './container-controls.tsx';
+import { containerError, modelOptionLabel, openingsForShipment } from './container-controls.tsx';
 
 type Card = Extract<LookupShipmentResult, { ok: true }>['value'];
 type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number };
@@ -35,6 +35,7 @@ export function AssemblyWorkspace() {
   const [draft, setDraft] = useState<ShipmentDraft>({ kind: '', destinationPostalCode: '', weightGrams: '' });
   const [offer, setOffer] = useState<Offer>();
   const [overflow, setOverflow] = useState<PreparePlacementCommand>();
+  const [overflowModel, setOverflowModel] = useState('');
   const [busy, setBusy] = useState<'lookup' | 'registration' | 'prepare' | 'confirm' | 'container'>();
   const [notice, setNotice] = useState<Notice>();
   const [batchNotice, setBatchNotice] = useState<Notice>();
@@ -161,7 +162,7 @@ export function AssemblyWorkspace() {
     if (!result.ok) {
       const needsContainer = result.error.code === 'CAPACITY_EXCEEDED' || result.error.code === 'NO_COMPATIBLE_CONTAINER';
       if (needsContainer) setOverflow(command);
-      fail(shipmentError(result.error) + (needsContainer && !openingForShipment(command.verified)
+      fail(shipmentError(result.error) + (needsContainer && !openingsForShipment(command.verified).length
         ? ' Ни одна учебная модель не вмещает отправление. Проверьте массу.' : ''));
       if (card && (result.error.code === 'STATE_CHANGED' || result.error.code === 'SOURCE_CONFLICT'
         || result.error.code === 'NOT_READY')) await reloadCard(card, id);
@@ -269,7 +270,8 @@ export function AssemblyWorkspace() {
     }
   }
 
-  const opening = overflow && openingForShipment(overflow.verified);
+  const openings = overflow ? openingsForShipment(overflow.verified) : [];
+  const opening = openings.find(({ modelId }) => modelId === overflowModel) ?? openings[0];
   const scanLocked = busy === 'confirm' || busy === 'container' || busy === 'registration';
   const openContainer = (input: Omit<OpenContainerCommand, 'batchId'>) =>
     void runContainerAction(() => service.openContainer({ ...batchQuery, ...input }), 'Новая ёмкость открыта.');
@@ -362,6 +364,11 @@ export function AssemblyWorkspace() {
             {opening && overflow && (
               <div className="offer">
                 <p>{directionName(opening.directionId)} · {opening.group}</p>
+                <label>Подходящая модель тары
+                  <select value={opening.modelId} disabled={busy !== undefined} onChange={(event) => setOverflowModel(event.target.value)}>
+                    {openings.map(({ modelId }) => <option key={modelId} value={modelId}>{modelOptionLabel(modelId)}</option>)}
+                  </select>
+                </label>
                 <button type="button" disabled={busy !== undefined} onClick={() => void runContainerAction(
                   () => service.openContainer({ ...batchQuery, ...opening }), 'Новая ёмкость открыта.', overflow,
                 )}>Открыть подходящую ёмкость</button>
