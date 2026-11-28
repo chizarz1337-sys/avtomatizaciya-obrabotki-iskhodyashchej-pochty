@@ -1,9 +1,58 @@
 :root {
-  color: #0f2544;
-  background: #f1f5f9;
+  color-scheme: light;
+  --text: #0f2544;
+  --page: #f1f5f9;
+  --surface: #ffffff;
+  --card: #f7faff;
+  --input: #ffffff;
+  --line: #d9e3ed;
+  --card-line: #dbe6f3;
+  --control-line: #a3b5c8;
+  --muted: #485f78;
+  --accent: #174f87;
+  --action: #1252a2;
+  --action-hover: #103f7b;
+  --secondary: #edf5ff;
+  --focus: #246dc0;
+  --progress: #1864b9;
+  --danger-bg: #fff0ed;
+  --danger-text: #8a251a;
+  --success-bg: #e6f6ed;
+  --success-text: #155b38;
+  --info-bg: #eaf4ff;
+  --warning-bg: #fff3d9;
+  --warning-text: #63430d;
+  color: var(--text);
+  background: var(--page);
   font-family: system-ui, sans-serif;
   line-height: 1.5;
   font-synthesis: none;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: #e6eef8;
+  --page: #101827;
+  --surface: #172337;
+  --card: #1d2e46;
+  --input: #111e30;
+  --line: #394e69;
+  --card-line: #3d536e;
+  --control-line: #7187a2;
+  --muted: #b7c7da;
+  --accent: #a8d2ff;
+  --action: #2864ac;
+  --action-hover: #2d5685;
+  --secondary: #253c59;
+  --focus: #a3cdff;
+  --progress: #80bcff;
+  --danger-bg: #482923;
+  --danger-text: #ffbdaf;
+  --success-bg: #1c3a32;
+  --success-text: #a8e7c9;
+  --info-bg: #203d60;
+  --warning-bg: #493a22;
+  --warning-text: #ffdb95;
 }
 
 * { box-sizing: border-box; }
@@ -16,6 +65,10 @@ body { margin: 0; }
   padding-inline: clamp(1rem, 4vw, 3rem);
 }
 .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; flex-wrap: wrap; }
+.topbar-tools { display: flex; align-items: center; gap: 0.5rem 1rem; flex-wrap: wrap; }
+.theme-selector { display: flex; align-items: center; gap: 0.5rem; }
+.theme-selector select { width: auto; }
+a { color: var(--accent); }
 .brand { font-size: 1.125rem; font-weight: 750; letter-spacing: -0.02em; }
 .demo-label { color: #d1e4ff; font-size: 0.875rem; }
 main { padding-block: clamp(1.5rem, 4vw, 3rem); }
@@ -25,7 +78,7 @@ h2, h3, p { margin: 0; }
 h2 { font-size: 1.25rem; }
 h3 { font-size: 1rem; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-.panel { background: #fff; border: 1px solid #d9e3ed; border-radius: 1rem; padding: clamp(1rem, 3vw, 1.5rem); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 3vw, 1.5rem); }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .scan-form, .notice, .details, .offer { margin-top: 1rem; }
 .scan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.625rem; margin-top: 0.35rem; }
@@ -33,37 +86,37 @@ h3 { font-size: 1rem; }
 .fields label:first-child { grid-column: 1 / -1; }
 label { display: block; font-size: 0.9rem; font-weight: 650; }
 input, button, select { font: inherit; min-height: 2.75rem; border-radius: 0.5rem; }
-input, select { width: 100%; border: 1px solid #a3b5c8; background: #fff; color: inherit; padding: 0.5rem 0.75rem; }
+input, select { width: 100%; border: 1px solid var(--control-line); background: var(--input); color: inherit; padding: 0.5rem 0.75rem; }
 .fields input { display: block; margin-top: 0.25rem; }
-button { border: 1px solid transparent; background: #1252a2; color: #fff; padding: 0.5rem 0.9rem; font-weight: 700; cursor: pointer; }
-button:hover:not(:disabled) { background: #103f7b; }
-.secondary { color: #174f87; background: #edf5ff; }
+button { border: 1px solid transparent; background: var(--action); color: #fff; padding: 0.5rem 0.9rem; font-weight: 700; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--action-hover); }
+.secondary { color: var(--accent); background: var(--secondary); }
 .secondary:hover:not(:disabled) { color: #fff; }
 button:disabled { opacity: 0.66; cursor: default; }
-:focus-visible { outline: 2px solid #246dc0; outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
-.details, .offer { border-top: 1px solid #d9e3ed; padding-top: 1rem; }
+.details, .offer { border-top: 1px solid var(--line); padding-top: 1rem; }
 .registration-confirmation, .registration-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
 .registration-confirmation input { width: 1rem; min-height: 1rem; padding: 0; }
 .offer p { margin-block: 0.25rem 0.6rem; }
-.muted { color: #485f78; }
+.muted { color: var(--muted); }
 .barcode { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .notice { border-radius: 0.55rem; padding: 0.75rem 0.875rem; }
 .notice ul { margin-block: 0.4rem 0; padding-inline-start: 1.25rem; }
-.error { background: #fff0ed; color: #8a251a; }
-.success { background: #e6f6ed; color: #155b38; }
-.info { background: #eaf4ff; color: #174f87; }
-.conflict { background: #fff3d9; color: #63430d; }
+.error { background: var(--danger-bg); color: var(--danger-text); }
+.success { background: var(--success-bg); color: var(--success-text); }
+.info { background: var(--info-bg); color: var(--accent); }
+.conflict { background: var(--warning-bg); color: var(--warning-text); }
 .batch-panel > .muted { margin-top: 0.65rem; }
 .containers { display: grid; gap: 0.75rem; margin-top: 1rem; }
-.container-card { padding: 1rem; background: #f7faff; border: 1px solid #dbe6f3; border-radius: 0.75rem; }
+.container-card { padding: 1rem; background: var(--card); border: 1px solid var(--card-line); border-radius: 0.75rem; }
 .container-card .barcode { font-size: 0.875rem; }
-.status { font-size: 0.8rem; white-space: nowrap; color: #174f87; }
+.status { font-size: 0.8rem; white-space: nowrap; color: var(--accent); }
 .mass-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; font-size: 0.875rem; }
-progress { display: block; width: 100%; margin-block: 0.4rem 0.5rem; accent-color: #1864b9; }
+progress { display: block; width: 100%; margin-block: 0.4rem 0.5rem; accent-color: var(--progress); }
 summary { width: fit-content; font-size: 0.9rem; cursor: pointer; }
 .placements { padding: 0; margin: 0.5rem 0 0; list-style: none; }
-.placements li { border-top: 1px solid #dbe6f3; padding-block: 0.4rem; }
+.placements li { border-top: 1px solid var(--card-line); padding-block: 0.4rem; }
 .placement-row { display: flex; justify-content: space-between; gap: 0.5rem; }
 .container-controls { margin-block: 0.6rem; }
 .container-controls fieldset { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
@@ -84,10 +137,10 @@ summary { width: fit-content; font-size: 0.9rem; cursor: pointer; }
 .document-list { list-style: none; padding: 0; }
 .document-list:empty { display: none; }
 .document-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-block: 0.5rem; }
-.print-document { border: 1px solid #a3b5c8; border-radius: 0.5rem; padding: clamp(0.5rem, 2vw, 1.25rem); overflow-wrap: anywhere; }
+.print-document { border: 1px solid var(--control-line); border-radius: 0.5rem; padding: clamp(0.5rem, 2vw, 1.25rem); overflow-wrap: anywhere; }
 .print-document h3 { font-size: 1.25rem; }
 .print-document table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-block: 1rem; }
-.print-document th, .print-document td { padding: 0.3rem; text-align: left; border: 1px solid #a3b5c8; }
+.print-document th, .print-document td { padding: 0.3rem; text-align: left; border: 1px solid var(--control-line); }
 .label-fields { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; }
 .label-fields dd { margin: 0; }
 .print-actions { margin-top: 0.75rem; }
@@ -98,9 +151,9 @@ summary { width: fit-content; font-size: 0.9rem; cursor: pointer; }
 @media print {
   @page { margin: 12mm; }
   @page container-label { size: 100mm 100mm; margin: 5mm; }
-  body { color: #000; background: #fff; }
+  :root[data-theme], body { color-scheme: light; color: #000; background: #fff; }
   #root > :not(main), main > :not(.documents-panel.print-ready), .documents-panel > :not(.print-document) { display: none; }
-  main, .documents-panel, .print-document { display: block; max-width: none; margin: 0; padding: 0; border: 0; }
+  main, .documents-panel, .print-document { display: block; max-width: none; margin: 0; padding: 0; border: 0; background: #fff; color: #000; }
   .print-document thead { display: table-header-group; }
   .print-document header, .print-document tr, .label-fields { break-inside: avoid; }
   .print-document th, .print-document td { border-color: #000; }

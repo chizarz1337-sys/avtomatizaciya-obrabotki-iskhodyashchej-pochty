@@ -13,6 +13,7 @@ import { DocumentsPanel } from './documents-panel.tsx';
 import { ArchivePanel } from './archive-panel.tsx';
 import { ManualRegistrationForm } from './manual-registration-form.tsx';
 import { ShipmentCardDetails } from './shipment-card-details.tsx';
+import { ThemeSelector } from './theme-selector.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment } from './container-controls.tsx';
 
@@ -280,7 +281,11 @@ export function AssemblyWorkspace() {
   return (
     <>
       <header className="topbar"><div className="topbar-inner">
-        <span className="brand">Исходящая почта</span><span className="demo-label">Демо · вымышленные данные</span>
+        <span className="brand">Исходящая почта</span>
+        <div className="topbar-tools">
+          <span className="demo-label">Демо · вымышленные данные</span>
+          <ThemeSelector />
+        </div>
       </div></header>
       <main>
         <h1>Сборка партии</h1>
