@@ -1,9 +1,7 @@
 import type { DispatchBlocker, DispatchError, DispatchDocument, PrintAttempt, PrintOutcome, TransferReceipt } from '../../common/documents.ts';
 
-const officeTime = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow',
-});
-export const formatOfficeTime = (value: string) => officeTime.format(new Date(value)) + ' (МСК)';
+import { formatOfficeTime } from './office-time.ts';
+
 export const documentTitle = (document: DispatchDocument) =>
   document.kind === 'label' ? 'Ярлык' : 'Накладная ф. 23-а';
 

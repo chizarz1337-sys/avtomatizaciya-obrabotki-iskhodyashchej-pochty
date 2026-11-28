@@ -1,6 +1,7 @@
 import type { AssemblyService, BatchSnapshot, OpenContainerCommand } from '../../common/assembly.ts';
 import { demoContainerModels } from '../../common/assembly.fixtures.ts';
 import { directionName, formatMass, formatPercent } from './assembly-display.ts';
+import { ConfirmedForwardingIndex } from './shipment-card-details.tsx';
 import { CloseContainerForm, EditContainerForm, OpenContainerForm, PlacementControls } from './container-controls.tsx';
 import type { RunContainerAction } from './container-controls.tsx';
 
@@ -59,6 +60,7 @@ export function BatchPanel({ view, refresh, disabled, notice, service, run, onOp
                           <span>{placement.shipment?.fields.weightGrams == null
                             ? '—' : formatMass(placement.shipment.fields.weightGrams)}</span>
                         </div>
+                        {placement.shipment && <ConfirmedForwardingIndex shipment={placement.shipment} />}
                         {view.batch.status === 'open' && container.status === 'open' &&
                           <PlacementControls container={container} containers={view.batch.containers} placement={placement}
                             service={service} run={run} disabled={disabled} />}
