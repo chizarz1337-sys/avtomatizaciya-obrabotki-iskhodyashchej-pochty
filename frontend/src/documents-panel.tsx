@@ -54,11 +54,12 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
   const pending = record?.attempts.find(({ status }) => status === 'pending');
   const correctablePlace = record?.current && record.snapshot.kind === 'label' ? record.snapshot.place : undefined;
   const transferred = Boolean(view?.transfer);
+  const canPrint = Boolean(record?.current && !transferred);
   const manifests = confirmation?.flatMap(({ snapshot }) => snapshot.kind === 'manifest' ? [snapshot] : []) ?? [];
   const locked = busy || disabled;
 
   async function print() {
-    if (!selected || !record?.current) return;
+    if (!selected || !canPrint) return;
     await run(async () => {
       const result = await service.startPrint(selected);
       await refresh();
@@ -113,7 +114,7 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
   }
 
   return (
-    <section className="panel documents-panel" aria-labelledby="documents-title">
+    <section className={`panel documents-panel${canPrint ? ' print-ready' : ''}`} aria-labelledby="documents-title">
       <div className="section-heading">
         <h2 id="documents-title">Документы партии</h2>
         <button id="generate-documents" type="button" className="secondary" disabled={locked || transferred || !view} onClick={() => void run(async () => {
@@ -200,7 +201,7 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
         <>
           <DocumentPreview document={record.snapshot} />
           <div className="container-actions print-actions">
-            {record.current && !transferred && (
+            {canPrint && (
               <button type="button" disabled={locked} onClick={() => void print()}>
                 {pending ? 'Открыть диалог снова' : record.attempts.length ? 'Повторить печать' : 'Печать'}
               </button>
