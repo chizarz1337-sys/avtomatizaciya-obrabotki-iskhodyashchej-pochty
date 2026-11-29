@@ -18,7 +18,7 @@ import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment } from './container-controls.tsx';
 
 type Card = Extract<LookupShipmentResult, { ok: true }>['value'];
-type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number };
+type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number; focusConfirm: boolean };
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
 const service = createBrowserDemoAssemblyService(undefined, true);
 const batchQuery = { batchId: demoAssembly.batchId };
@@ -27,6 +27,21 @@ const editableFields: ReadonlyArray<keyof EditableShipmentFields> = ['kind', 'de
 function draftFromCard(card: Card): ShipmentDraft {
   const { kind, destinationPostalCode, weightGrams } = card.shipment.fields;
   return { kind: kind ?? '', destinationPostalCode: destinationPostalCode ?? '', weightGrams: String(weightGrams ?? '') };
+}
+
+function placementCommand(card: Card, verified: EditableShipmentFields): PreparePlacementCommand {
+  const { id, revision, incomingOperation } = card.shipment;
+  return { ...batchQuery, shipmentId: id, shipmentRevision: revision,
+    incomingOperation: incomingOperation ?? undefined, verified };
+}
+
+function verifiedFromLookup(card: Card): EditableShipmentFields | undefined {
+  const { type, fields } = card.shipment;
+  const { kind, destinationPostalCode, weightGrams } = fields;
+  if (type === 'unverified' || card.preparationIssue || card.conflicts.length) return;
+  if (!kind?.trim() || !destinationPostalCode || !/^\d{6}$/.test(destinationPostalCode)
+    || weightGrams === null || !Number.isSafeInteger(weightGrams) || weightGrams <= 0) return;
+  return { kind, destinationPostalCode, weightGrams };
 }
 
 export function AssemblyWorkspace() {
@@ -44,7 +59,7 @@ export function AssemblyWorkspace() {
   const [archiveRevision, setArchiveRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
-  const firstField = useRef<HTMLInputElement>(null);
+  const fields = useRef<Partial<Record<keyof EditableShipmentFields, HTMLInputElement>>>({});
   const confirmButton = useRef<HTMLButtonElement>(null);
   const requestId = useRef(0);
   const batchRequestId = useRef(0);
@@ -66,10 +81,17 @@ export function AssemblyWorkspace() {
 
   useEffect(() => { void refreshBatch(); }, [refreshBatch]);
   useEffect(() => {
-    if (card?.shipment.type === 'unverified') scanInput.current?.focus();
-    else if (card) firstField.current?.focus();
+    if (!card) return;
+    if (card.shipment.type === 'unverified') {
+      scanInput.current?.focus();
+    } else if (!verifiedFromLookup(card)) {
+      const target = editableFields.find((field) => card.conflicts.some((conflict) => conflict.field === field))
+        ?? editableFields.find((field) => card.shipment.fields[field] == null)
+        ?? 'kind';
+      fields.current[target]?.focus();
+    }
   }, [card]);
-  useEffect(() => { if (offer && !busy) confirmButton.current?.focus(); }, [offer, busy]);
+  useEffect(() => { if (offer?.focusConfirm && !busy) confirmButton.current?.focus(); }, [offer, busy]);
 
   const fail = (text: string) => setNotice({ tone: 'error', text });
 
@@ -120,6 +142,13 @@ export function AssemblyWorkspace() {
       setBarcode(result.value.shipment.barcode);
       setCard(result.value);
       setDraft(draftFromCard(result.value));
+      const verified = verifiedFromLookup(result.value);
+      if (verified) {
+        // Keep the scanner input active. A second Enter may be part of the scan.
+        scanInput.current?.focus();
+        setBusy('prepare');
+        await propose(placementCommand(result.value, verified), id, result.value, false);
+      }
     } catch {
       if (id === requestId.current) fail(storageError);
     } finally {
@@ -157,7 +186,7 @@ export function AssemblyWorkspace() {
     }
   }
 
-  async function propose(command: PreparePlacementCommand, id: number) {
+  async function propose(command: PreparePlacementCommand, id: number, currentCard: Card | undefined, focusConfirm = true) {
     const result = await service.preparePlacement(command);
     if (id !== requestId.current) return false;
     setOverflow(undefined);
@@ -166,12 +195,12 @@ export function AssemblyWorkspace() {
       if (needsContainer) setOverflow(command);
       fail(shipmentError(result.error) + (needsContainer && !openingsForShipment(command.verified).length
         ? ' Ни одна учебная модель не вмещает отправление. Проверьте массу.' : ''));
-      if (card && (result.error.code === 'STATE_CHANGED' || result.error.code === 'SOURCE_CONFLICT'
-        || result.error.code === 'NOT_READY')) await reloadCard(card, id);
+      if (currentCard && (result.error.code === 'STATE_CHANGED' || result.error.code === 'SOURCE_CONFLICT'
+        || result.error.code === 'NOT_READY')) await reloadCard(currentCard, id);
       return false;
     }
     const { container, projectedGrossWeightGrams } = result.value;
-    setOffer({ container, projectedGrossWeightGrams,
+    setOffer({ container, projectedGrossWeightGrams, focusConfirm,
       command: { ...command, containerId: container.id, containerRevision: container.revision } });
     return true;
   }
@@ -185,9 +214,7 @@ export function AssemblyWorkspace() {
     setNotice(undefined);
     setBusy('prepare');
     try {
-      await propose({ ...batchQuery, shipmentId: card.shipment.id, shipmentRevision: card.shipment.revision,
-        incomingOperation: card.shipment.incomingOperation ?? undefined,
-        verified: { ...draft, weightGrams: Number(draft.weightGrams) } }, id);
+      await propose(placementCommand(card, { ...draft, weightGrams: Number(draft.weightGrams) }), id, card);
     } catch {
       if (id === requestId.current) fail(storageError);
     } finally {
@@ -217,7 +244,8 @@ export function AssemblyWorkspace() {
         if (result.error.code === 'STATE_CHANGED') {
           const fresh = await reloadCard(card, id);
           void refreshBatch();
-          if (result.error.entity === 'container' && fresh?.shipment.revision === card.shipment.revision && await propose(offer.command, id)) {
+          if (result.error.entity === 'container' && fresh?.shipment.revision === card.shipment.revision && await propose(offer.command, id, fresh, false)) {
+            scanInput.current?.focus();
             setNotice({ tone: 'info', text: 'Предложение обновлено. Проверьте ёмкость перед подтверждением.' });
           }
         }
@@ -257,7 +285,7 @@ export function AssemblyWorkspace() {
       await refreshBatch();
       if (retryPlacement) {
         setOverflow(undefined);
-        await propose(retryPlacement, ++requestId.current);
+        await propose(retryPlacement, ++requestId.current, card);
       } else {
         setOverflow(undefined);
         setNotice(undefined);
@@ -312,6 +340,7 @@ export function AssemblyWorkspace() {
               </div>
             </form>
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
+            {busy === 'prepare' && <p role="status">Подбираем ёмкость…</p>}
             {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
             {unknownBarcode && <>
               <div hidden={!registrationOpen}>
@@ -329,7 +358,7 @@ export function AssemblyWorkspace() {
                     <div className="fields">
                       {editableFields.map((field) => (
                         <label key={field}>{fieldLabels[field]}
-                          <input ref={field === 'kind' ? firstField : undefined} name={field}
+                          <input ref={(input) => { if (input) fields.current[field] = input; else delete fields.current[field]; }} name={field}
                             type={field === 'weightGrams' ? 'number' : 'text'}
                             inputMode={field === 'kind' ? 'text' : 'numeric'}
                             min={field === 'weightGrams' ? 1 : undefined} required
@@ -363,7 +392,7 @@ export function AssemblyWorkspace() {
             {offer && (
               <div className="offer">
                 <h3>Ёмкость для вложения</h3>
-                <p>{directionName(offer.container.directionId)} · <span className="barcode">{offer.container.id}</span></p>
+                <p role="status">{directionName(offer.container.directionId)} · <span className="barcode">{offer.container.id}</span></p>
                 <p>Масса после вложения: <strong>{formatMass(offer.projectedGrossWeightGrams)}</strong></p>
                 <button ref={confirmButton} type="button" disabled={busy !== undefined} onClick={() => void confirm()}>
                   {busy === 'confirm' ? 'Сохраняем…' : 'Подтвердить вложение'}
