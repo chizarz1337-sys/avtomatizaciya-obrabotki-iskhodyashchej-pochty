@@ -249,6 +249,33 @@ test('нормализует маски внутренних, междунаро
   assert.equal(normalizeBarcode('I0000 00000001'), null);
 });
 
+test('поиск и подбор сохраняют партию до явного подтверждения', async () => {
+  const store = createMemoryAssemblyStore(createDemoAssemblyState());
+  const service = createDemoAssemblyService(store);
+  const before = await store.read();
+
+  const shipment = await findShipment(service, 'I000000000001');
+  const overflow = await findShipment(service, 'I000000000003');
+  const command = placementCommand(shipment);
+  const prepared = await service.preparePlacement(command);
+  assert.ok(prepared.ok);
+  assert.equal(prepared.value.projectedGrossWeightGrams, 9900);
+  assert.deepEqual(await service.preparePlacement(command), prepared);
+  const rejected = await service.preparePlacement(placementCommand(overflow));
+  assert.ok(!rejected.ok && rejected.error.code === 'CAPACITY_EXCEEDED');
+  assert.deepEqual(await store.read(), before);
+
+  const { id, revision } = prepared.value.container;
+  const confirmation = { ...command, containerId: id, containerRevision: revision };
+  assert.ok((await service.confirmPlacement(confirmation)).ok);
+  const after = await store.read();
+  assert.equal(after.placements.length, before.placements.length + 1);
+  assert.equal(after.containers.find((container) => container.id === id)?.grossWeightGrams, 9900);
+  const duplicate = await service.confirmPlacement(confirmation);
+  assert.ok(!duplicate.ok && duplicate.error.code === 'ALREADY_PLACED');
+  assert.deepEqual(await store.read(), after);
+});
+
 test('при переполнении предлагает следующую совместимую ёмкость', async () => {
   const initial = createDemoAssemblyState();
   const north = initial.containers[0];
