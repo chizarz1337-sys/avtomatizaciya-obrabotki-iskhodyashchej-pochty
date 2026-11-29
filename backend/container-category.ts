@@ -1,3 +1,4 @@
+import { normalizeKind } from './shipment-kinds.ts';
 import type { ColumnPosition, ManifestCategory, ManifestSpecialMark } from './manifest-columns.ts';
 
 interface DemoClassification {
@@ -6,10 +7,16 @@ interface DemoClassification {
   marks?: readonly ManifestSpecialMark[];
 }
 
-// Учебные модели тары несут демо-атрибуты содержимого, как D-09.5 зафиксировал «коробка → сборная».
-// Порядок категорий EMS → Страховая → Заказная → Сборная из «Дополнительных справочников» будет
-// применяться к атрибутам содержимого, когда они появятся в снимке места (вопрос D-19, спека
-// CONTAINER-CATEGORIES.md). Мешок остаётся без категории до ответа D-09.6.
+// Порядок «Дополнительных справочников» (EMS → Страховая → Заказная → Сборная), применённый к
+// каноническим видам содержимого места (D-22). Отметка 1-го класса ведёт в особую графу 9 раньше
+// категории; заказная категория отправлений в модели не представлена, поэтому для неё остаётся
+// учебный запасной вариант — модель тары (расширение D-09.5). Мешок без категории до D-09.6.
+const emsKinds = new Set(['Отправление EMS', 'Посылка курьер EMS', 'EMS оптимальное', 'EMS РТ', 'EMS Тендер',
+  'Бизнес курьер', 'Бизнес курьер экспресс']);
+const insuredKinds = new Set(['Мелкий пакет', 'Курьер онлайн', 'Курьер онлайн плюс', 'Бандероль-комплект',
+  'Посылка онлайн', 'Посылка онлайн плюс', 'Посылка стандарт', 'Посылка экспресс', 'ЕКОМ', 'ЕКОМ Маркетплейс']);
+const firstClassPattern = /1-го класса|1 класса/;
+
 const demoModelClassifications: Record<string, DemoClassification> = {
   'demo-box': { category: 'collective' },
   'demo-ems-box': { ems: true },
@@ -18,8 +25,18 @@ const demoModelClassifications: Record<string, DemoClassification> = {
   'demo-canvas-bag': {},
 };
 
-export function classifyDemoContainer(place: { modelId?: string; groups: readonly string[] }): ColumnPosition {
-  if (place.groups.includes('EMS')) return { kind: 'container', ems: true, marks: [] };
+export function classifyDemoContainer(place: { modelId?: string; groups: readonly string[]; kinds?: readonly string[] }): ColumnPosition {
+  const kinds = (place.kinds ?? []).map((kind) => normalizeKind(kind));
+  if (place.groups.includes('EMS') || (kinds.length > 0 && kinds.every((kind) => emsKinds.has(kind)))) {
+    return { kind: 'container', ems: true, marks: [] };
+  }
+  if (kinds.length) {
+    const marks: ManifestSpecialMark[] = kinds.some((kind) => firstClassPattern.test(kind)) ? ['first-class'] : [];
+    if (marks.length) return { kind: 'container', ems: false, category: 'collective', marks };
+    if (kinds.some((kind) => insuredKinds.has(kind))) return { kind: 'container', ems: false, category: 'insured', marks: [] };
+    // Состав без решающих признаков (обычная почта) не отменяет учебные атрибуты модели: заказная
+    // категория отправлений в модели видов не выражена, поэтому решает модель ниже.
+  }
   const byModel = place.modelId === undefined ? undefined : demoModelClassifications[place.modelId];
   return { kind: 'container', ems: false, category: byModel?.category, marks: byModel?.marks ?? [] };
 }

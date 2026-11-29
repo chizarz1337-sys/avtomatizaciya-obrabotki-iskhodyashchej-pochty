@@ -174,6 +174,15 @@ export const demoAssembly = {
       fields: { kind: 'Письмо 1-го класса', destinationPostalCode: '190150', weightGrams: 90 },
       storageEndsAt: '2026-11-26T18:00:00+03:00',
     },
+    {
+      id: 'demo-small-packet',
+      barcode: 'I000000000016',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Мелкий пакет', destinationPostalCode: '000201', weightGrams: 240 },
+      storageEndsAt: '2026-11-26T18:00:00+03:00',
+    },
   ] satisfies readonly ShipmentCard[],
   sourceOverrides: [
     { shipmentId: 'demo-source-conflict', source: 'incoming', fields: { weightGrams: 600 } },
@@ -209,8 +218,8 @@ export const demoAssembly = {
     },
   ] satisfies readonly (ContainerSummary & { tareWeightGrams: number })[],
   placements: [
-    { shipmentId: 'demo-duplicate', containerId: southContainerId, batchId },
-    { shipmentId: 'demo-north-preloaded', containerId: northContainerId, batchId },
+    { shipmentId: 'demo-duplicate', containerId: southContainerId, batchId, kind: 'Посылка' },
+    { shipmentId: 'demo-north-preloaded', containerId: northContainerId, batchId, kind: 'Посылка' },
   ] satisfies readonly Placement[],
 };
 
