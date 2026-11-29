@@ -73,6 +73,7 @@ export function AssemblyWorkspace() {
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
   const fields = useRef<Partial<Record<keyof EditableShipmentFields, HTMLInputElement>>>({});
+  const dataButton = useRef<HTMLButtonElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const requestId = useRef(0);
   const batchRequestId = useRef(0);
@@ -222,6 +223,7 @@ export function AssemblyWorkspace() {
         return;
       }
       setDataOpen(false);
+      dataButton.current?.focus();
       setOffer(undefined);
       setOverflow(undefined);
       setNotice({ tone: 'success', text: 'Данные отправления сохранены.' });
@@ -376,15 +378,37 @@ export function AssemblyWorkspace() {
 
   return (
     <>
+      <a className="skip-link" href="#main-content">Перейти к содержимому</a>
       <header className="topbar"><div className="topbar-inner">
-        <span className="brand">Исходящая почта</span>
+        <a className="brand" href="#main-content" aria-label="Исходящая почта — к содержимому">
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" />
+            </svg>
+          </span>
+          Исходящая почта
+        </a>
+        <nav className="main-nav" aria-label="Разделы рабочего места">
+          <a href="#intake-title" aria-current="location">Сборка</a>
+          <a href="#batch-title">Партия</a>
+          {batch.kind === 'ready' && <a href="#documents-title">Документы</a>}
+          <a href="#archive-title">Архив</a>
+        </nav>
         <div className="topbar-tools">
-          <span className="demo-label">Демо · вымышленные данные</span>
+          <span className="demo-label"><span className="demo-dot" aria-hidden="true" />Демо · вымышленные данные</span>
           <ThemeSelector />
         </div>
       </div></header>
-      <main>
-        <h1>Сборка партии</h1>
+      <main id="main-content">
+        <div className="page-head">
+          <nav className="breadcrumbs" aria-label="Путь">
+            <span>Рабочее место</span><span aria-hidden="true">/</span>
+            <span aria-current="page">Сборка партии</span>
+          </nav>
+          <h1>Сборка партии</h1>
+          <p className="page-lead">Проверка отправления, подбор ёмкости и подготовка документов к вывозу.</p>
+        </div>
         <div className="workspace">
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
@@ -406,6 +430,7 @@ export function AssemblyWorkspace() {
                   }} />
                 <button disabled={scanLocked}>Найти</button>
               </div>
+              <p className="scan-hint">Наведите сканер или введите номер вручную и нажмите Enter.</p>
             </form>
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
             {busy === 'prepare' && <p role="status">Подбираем ёмкость…</p>}
@@ -429,13 +454,14 @@ export function AssemblyWorkspace() {
                 </p>}
                 <ShipmentCardDetails card={card} draftPostalCode={draft.destinationPostalCode} />
                 <div className="container-actions">
-                  <button type="button" className="secondary" disabled={busy !== undefined}
+                  <button ref={dataButton} type="button" className="secondary" disabled={busy !== undefined}
+                    aria-haspopup="dialog" aria-expanded={dataOpen}
                     onClick={() => setDataOpen(true)}>Открыть данные</button>
                 </div>
                 {dataOpen && <ShipmentDataDialog card={card.shipment} conflicts={card.conflicts} busy={busy === 'save'}
                   onSave={(verified, confirmation) => void saveShipmentData(verified, confirmation)}
-                  onCancel={() => { setDataOpen(false); fields.current.kind?.focus(); }} />}
-                <form onSubmit={prepare} onInvalid={() => {
+                  onCancel={() => { setDataOpen(false); dataButton.current?.focus(); }} />}
+                <form className="placement-form" onSubmit={prepare} onInvalid={() => {
                   fail('Проверьте выделенные поля, затем подберите ёмкость.');
                 }}>
                   <fieldset disabled={busy !== undefined || card.shipment.type === 'unverified'}>

@@ -20,7 +20,7 @@ export function DispatchRemainderPanel({ remainder, disabled, onRefresh, onLooku
   const selectedRoute = routes.some(([id]) => id === route) ? route : '';
   const visible = items.filter((item) => !selectedRoute || item.routeId === selectedRoute);
 
-  return <section id="dispatch-remainder" className="details" aria-labelledby="dispatch-remainder-title">
+  return <section id="dispatch-remainder" className="details dispatch-remainder" aria-labelledby="dispatch-remainder-title">
     <div className="section-heading">
       <h3 id="dispatch-remainder-title">Ожидаются к вывозу</h3>
       <button className="secondary" type="button" disabled={disabled} onClick={onRefresh}>Обновить план</button>

@@ -19,7 +19,43 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   const [type, setType] = useState<'' | ShipmentType>(card.operatorConfirmation?.type ?? '');
   const [storage, setStorage] = useState(card.operatorConfirmation?.storageEndsAt ?? '');
   const firstInput = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLElement>(null);
   useEffect(() => { firstInput.current?.focus(); }, []);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCancel();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = dialog.current?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]',
+      );
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+    // Диалог живёт один цикл открытия, обработчик замыкает текущий onCancel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,81 +70,96 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(event) => { if (event.key === 'Escape') onCancel(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="shipment-data-title" className="modal">
-        <h3 id="shipment-data-title">Данные отправления <span className="barcode">{card.barcode}</span></h3>
-        <dl className="label-fields shipment-data">
-          <dt>Тип</dt><dd>{typeLabels[card.type]}</dd>
-          <dt>Источники</dt><dd>{card.sources.map((source) => sourceLabels[source]).join(' · ')}</dd>
-          <dt>Срок хранения</dt><dd>{card.storageEndsAt ?? 'нет данных'}</dd>
-          <dt>Операция входящей почты</dt>
-          <dd>{card.incomingOperation
-            ? `${card.incomingOperation.type === 'forwarded'
-              ? `досыл на индекс ${card.incomingOperation.destinationPostalCode}` : 'возврат'} · ${card.incomingOperation.occurredAt}`
-            : 'нет'}</dd>
-          {card.manualRegistration && <>
-            <dt>Ручная регистрация</dt>
-            <dd>{card.manualRegistration.originalBarcode} · {card.manualRegistration.confirmedAt}</dd>
-          </>}
-          {card.operatorConfirmation && <>
-            <dt>Подтверждено оператором</dt>
-            <dd>
-              {card.operatorConfirmation.readiness ? `готовность: ${formatReadiness(card.operatorConfirmation.readiness)}; ` : ''}
-              {card.operatorConfirmation.type ? `тип: ${typeLabels[card.operatorConfirmation.type]}; ` : ''}
-              {card.operatorConfirmation.storageEndsAt !== undefined
-                ? `срок: ${card.operatorConfirmation.storageEndsAt ?? 'нет'}; ` : ''}
-              {card.operatorConfirmation.confirmedAt}
-            </dd>
-          </>}
-        </dl>
-        {conflicts.length > 0 && (
-          <div className="notice conflict">
-            <strong>Значения источников</strong>
-            <ul>{conflicts.map(({ field, values }) => (
-              <li key={field}>{fieldLabels[field]}: {values.map(({ source, value }) =>
-                `${sourceLabels[source]} — ${field === 'readiness' ? formatReadiness(value) : value ?? 'нет данных'}`).join('; ')}</li>
-            ))}</ul>
+    <div className="modal-backdrop">
+      <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="shipment-data-title" className="modal">
+        <header className="modal-head">
+          <div>
+            <h2 id="shipment-data-title">Данные отправления</h2>
+            <p className="barcode muted">{card.barcode}</p>
           </div>
-        )}
-        <form onSubmit={submit}>
-          <fieldset disabled={busy}>
-            <div className="fields">
-              <label>Вид отправления
-                <input ref={firstInput} value={kind} onChange={(event) => setKind(event.target.value)} required />
-              </label>
-              <label>Индекс назначения
-                <input value={postalCode} inputMode="numeric" onChange={(event) => setPostalCode(event.target.value)} required />
-              </label>
-              <label>Масса, г
-                <input type="number" min={1} value={weight} onChange={(event) => setWeight(event.target.value)} required />
-              </label>
-              <label>Готовность к отправке
-                <select value={readiness} onChange={(event) => setReadiness(event.target.value as '' | ShipmentReadinessStatus)}>
-                  <option value="">как в источниках</option>
-                  <option value="ready">подтверждаю: готово</option>
-                  <option value="not-ready">подтверждаю: не готово</option>
-                  <option value="cancelled">подтверждаю: отменено</option>
-                </select>
-              </label>
-              <label>Тип отправления
-                <select value={type} onChange={(event) => setType(event.target.value as '' | ShipmentType)}>
-                  <option value="">как в источниках</option>
-                  <option value="accepted">принятое</option>
-                  <option value="forwarded">досылаемое</option>
-                  <option value="returned">возвращаемое</option>
-                </select>
-              </label>
-              <label>Срок хранения (ISO, пусто — как в источниках)
-                <input value={storage} placeholder="2026-11-28T18:00:00+03:00"
-                  onChange={(event) => setStorage(event.target.value)} />
-              </label>
+          <button type="button" className="icon-button" aria-label="Закрыть" title="Закрыть" onClick={onCancel}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+              strokeWidth="1.8" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </header>
+        <div className="modal-body">
+          <dl className="label-fields shipment-data">
+            <dt>Тип</dt><dd>{typeLabels[card.type]}</dd>
+            <dt>Источники</dt><dd>{card.sources.map((source) => sourceLabels[source]).join(' · ')}</dd>
+            <dt>Срок хранения</dt><dd>{card.storageEndsAt ?? 'нет данных'}</dd>
+            <dt>Операция входящей почты</dt>
+            <dd>{card.incomingOperation
+              ? `${card.incomingOperation.type === 'forwarded'
+                ? `досыл на индекс ${card.incomingOperation.destinationPostalCode}` : 'возврат'} · ${card.incomingOperation.occurredAt}`
+              : 'нет'}</dd>
+            {card.manualRegistration && <>
+              <dt>Ручная регистрация</dt>
+              <dd>{card.manualRegistration.originalBarcode} · {card.manualRegistration.confirmedAt}</dd>
+            </>}
+            {card.operatorConfirmation && <>
+              <dt>Подтверждено оператором</dt>
+              <dd>
+                {card.operatorConfirmation.readiness ? `готовность: ${formatReadiness(card.operatorConfirmation.readiness)}; ` : ''}
+                {card.operatorConfirmation.type ? `тип: ${typeLabels[card.operatorConfirmation.type]}; ` : ''}
+                {card.operatorConfirmation.storageEndsAt !== undefined
+                  ? `срок: ${card.operatorConfirmation.storageEndsAt ?? 'нет'}; ` : ''}
+                {card.operatorConfirmation.confirmedAt}
+              </dd>
+            </>}
+          </dl>
+          {conflicts.length > 0 && (
+            <div className="notice conflict">
+              <strong>Значения источников</strong>
+              <ul>{conflicts.map(({ field, values }) => (
+                <li key={field}>{fieldLabels[field]}: {values.map(({ source, value }) =>
+                  `${sourceLabels[source]} — ${field === 'readiness' ? formatReadiness(value) : value ?? 'нет данных'}`).join('; ')}</li>
+              ))}</ul>
             </div>
-            <div className="container-actions">
-              <button type="submit">{busy ? 'Сохраняем…' : 'Сохранить изменения'}</button>
-              <button type="button" className="secondary" onClick={onCancel}>Отмена</button>
-            </div>
-          </fieldset>
-        </form>
+          )}
+          <form id="shipment-data-form" onSubmit={submit}>
+            <fieldset disabled={busy}>
+              <div className="fields">
+                <label>Вид отправления
+                  <input ref={firstInput} value={kind} onChange={(event) => setKind(event.target.value)} required />
+                </label>
+                <label>Индекс назначения
+                  <input value={postalCode} inputMode="numeric" onChange={(event) => setPostalCode(event.target.value)} required />
+                </label>
+                <label>Масса, г
+                  <input type="number" min={1} value={weight} onChange={(event) => setWeight(event.target.value)} required />
+                </label>
+                <label>Готовность к отправке
+                  <select value={readiness} onChange={(event) => setReadiness(event.target.value as '' | ShipmentReadinessStatus)}>
+                    <option value="">как в источниках</option>
+                    <option value="ready">подтверждаю: готово</option>
+                    <option value="not-ready">подтверждаю: не готово</option>
+                    <option value="cancelled">подтверждаю: отменено</option>
+                  </select>
+                </label>
+                <label>Тип отправления
+                  <select value={type} onChange={(event) => setType(event.target.value as '' | ShipmentType)}>
+                    <option value="">как в источниках</option>
+                    <option value="accepted">принятое</option>
+                    <option value="forwarded">досылаемое</option>
+                    <option value="returned">возвращаемое</option>
+                  </select>
+                </label>
+                <label>Срок хранения (ISO, пусто — как в источниках)
+                  <input value={storage} placeholder="2026-11-28T18:00:00+03:00"
+                    onChange={(event) => setStorage(event.target.value)} />
+                </label>
+              </div>
+            </fieldset>
+          </form>
+        </div>
+        <footer className="modal-actions">
+          <button type="button" className="secondary" disabled={busy} onClick={onCancel}>Отмена</button>
+          <button type="submit" form="shipment-data-form" disabled={busy}>
+            {busy ? 'Сохраняем…' : 'Сохранить изменения'}
+          </button>
+        </footer>
       </section>
     </div>
   );

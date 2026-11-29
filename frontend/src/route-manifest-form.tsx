@@ -26,7 +26,7 @@ export function RouteManifestForm({ batchId, draft, details = emptyDetails, colu
 }) {
   const needsReview = Boolean(edited && edited.basis !== basis);
 
-  return <form id={`route-manifest-${draft.id}`} className="details" onChange={(event) => {
+  return <form id={`route-manifest-${draft.id}`} className="details route-form" onChange={(event) => {
     onEdit({ basis: edited?.basis ?? basis, fields: readFields(event.currentTarget) });
   }} onSubmit={(event) => {
     event.preventDefault();
