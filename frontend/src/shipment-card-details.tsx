@@ -17,23 +17,27 @@ export function ShipmentCardDetails({ card, draftPostalCode }: { card: Card; dra
   const showIssue = preparationIssue && (preparationIssue.code !== 'ROUTE_NOT_FOUND'
     || draftPostalCode.trim() === preparationIssue.destinationPostalCode);
 
-  return <>
-    <h3>{typeLabels[shipment.type]} отправление</h3>
-    <p className="muted">{shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
-    {shipment.dataset === 'synthetic-import' && (
-      <p className="muted">Источник данных: синтетический набор для демо.</p>
-    )}
-    {storageEndsAt && shipment.type === 'accepted' && (
-      <p className="muted">Окончание хранения по данным источника: {sourceTime(storageEndsAt)}</p>
-    )}
-    {incomingOperation && <p className="muted">
-      Входящая почта: {incomingOperation.type === 'forwarded'
-        ? `досыл на индекс ${incomingOperation.destinationPostalCode}` : 'возврат'}
-      {' · '}{sourceTime(incomingOperation.occurredAt)}
-    </p>}
-    {manualRegistration && <p className="muted">
-      Ручная регистрация подтверждена {sourceTime(manualRegistration.confirmedAt)}
-    </p>}
+  return <section className="shipment-summary" aria-label="Карточка отправления">
+    <div className="shipment-summary-head">
+      <h3>{typeLabels[shipment.type]} отправление</h3>
+    </div>
+    <div className="shipment-meta">
+      <p className="muted">Источники: {shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
+      {shipment.dataset === 'synthetic-import' && (
+        <p className="muted">Источник данных: синтетический набор для демо.</p>
+      )}
+      {storageEndsAt && shipment.type === 'accepted' && (
+        <p className="muted">Окончание хранения по данным источника: {sourceTime(storageEndsAt)}</p>
+      )}
+      {incomingOperation && <p className="muted">
+        Входящая почта: {incomingOperation.type === 'forwarded'
+          ? `досыл на индекс ${incomingOperation.destinationPostalCode}` : 'возврат'}
+        {' · '}{sourceTime(incomingOperation.occurredAt)}
+      </p>}
+      {manualRegistration && <p className="muted">
+        Ручная регистрация подтверждена {sourceTime(manualRegistration.confirmedAt)}
+      </p>}
+    </div>
     {showIssue && <p className="notice info" role="status">{shipmentError(preparationIssue)}</p>}
     {conflicts.length > 0 && (
       <div className="notice conflict">
@@ -44,7 +48,7 @@ export function ShipmentCardDetails({ card, draftPostalCode }: { card: Card; dra
         ))}</ul>
       </div>
     )}
-  </>;
+  </section>;
 }
 
 export function ConfirmedForwardingIndex({ shipment }: { shipment: ShipmentCard }) {
