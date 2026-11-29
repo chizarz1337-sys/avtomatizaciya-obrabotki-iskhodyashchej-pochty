@@ -11,7 +11,7 @@ type Opening = Omit<OpenContainerCommand, 'batchId'>;
 type ContainerService = Pick<AssemblyService, 'closeContainer' | 'movePlacement' | 'removePlacement' | 'changeContainerModel' | 'deleteEmptyContainer'>;
 export type RunContainerAction = (action: () => Promise<ContainerOperationResult>, success: string) => void;
 
-function shipmentGroup(kind: string): ShipmentGroup | undefined {
+export function shipmentGroup(kind: string): ShipmentGroup | undefined {
   const groups: Partial<Record<string, ShipmentGroup>> = demoAssembly.groupsByKind;
   return Object.hasOwn(groups, kind) ? groups[kind] : undefined;
 }
