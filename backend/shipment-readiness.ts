@@ -13,28 +13,43 @@ function storageDeadline(value: string | null): number {
   return date.getUTCDate() === Number(day) ? Date.parse(value) : NaN;
 }
 
+export function isStorageDeadline(value: string): boolean {
+  return Number.isFinite(storageDeadline(value));
+}
+
 export function shipmentReadinessIssue(
   shipment: ShipmentCard,
   resolved: ResolvedShipment,
   now: number,
 ): ReadinessIssue | undefined {
-  if (shipment.type === 'unverified') return { code: 'NOT_READY', reason: 'MANUAL_REGISTRATION_UNVERIFIED' };
-  const conflicts = resolved?.conflicts.filter(({ field }) =>
-    field === 'type' || field === 'storageEndsAt' || field === 'readiness',
-  );
+  if (shipment.type === 'unverified' && shipment.operatorConfirmation?.readiness !== 'ready') {
+    return { code: 'NOT_READY', reason: 'MANUAL_REGISTRATION_UNVERIFIED' };
+  }
+  // D-15: подтверждённые оператором поля больше не считаются спором источников.
+  const confirmation = shipment.operatorConfirmation;
+  const conflicts = resolved?.conflicts.filter(({ field }) => {
+    if (field === 'type') return confirmation?.type === undefined;
+    if (field === 'storageEndsAt') return confirmation?.storageEndsAt === undefined;
+    if (field === 'readiness') return confirmation?.readiness === undefined;
+    return false;
+  });
   if (conflicts?.length) return { code: 'SOURCE_CONFLICT', conflicts };
   const current = resolved?.shipment ?? shipment;
-  if (shipment.incomingOperation !== undefined && (current.incomingOperation == null
-    || current.incomingOperation.type !== current.type)) {
+  const type = confirmation?.type ?? current.type;
+  const storageEndsAt = confirmation?.storageEndsAt !== undefined ? confirmation.storageEndsAt : current.storageEndsAt;
+  const readiness = confirmation?.readiness ?? resolved?.readiness;
+  if (confirmation?.readiness === undefined && shipment.incomingOperation !== undefined
+    && (current.incomingOperation == null || current.incomingOperation.type !== type)) {
     return { code: 'NOT_READY', reason: resolved?.hasCancellation ? 'OPERATION_CANCELLED' : 'INCOMING_OPERATION_REQUIRED' };
   }
-  if (resolved?.readiness === 'ready') return;
-  if (resolved?.readiness === 'not-ready') return { code: 'NOT_READY', reason: 'SOURCE_NOT_READY' };
+  if (readiness === 'ready') return;
+  if (readiness === 'not-ready') return { code: 'NOT_READY', reason: 'SOURCE_NOT_READY' };
+  if (readiness === 'cancelled') return { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' };
 
   if (current.incomingOperation) return;
-  const deadline = storageDeadline(current.storageEndsAt);
-  if (current.type === 'accepted' && deadline <= now) return;
-  if (resolved?.hasCancellation) return { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' };
-  if (current.type !== 'accepted') return;
+  const deadline = storageDeadline(storageEndsAt);
+  if (type === 'accepted' && deadline <= now) return;
+  if (confirmation?.readiness === undefined && resolved?.hasCancellation) return { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' };
+  if (type !== 'accepted') return;
   return { code: 'NOT_READY', reason: Number.isFinite(deadline) ? 'STORAGE_ACTIVE' : 'STORAGE_END_UNKNOWN' };
 }

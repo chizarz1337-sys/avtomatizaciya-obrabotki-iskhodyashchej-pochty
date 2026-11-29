@@ -22,6 +22,13 @@ export interface EditableShipmentFields {
   weightGrams: number;
 }
 
+export interface OperatorConfirmation {
+  readiness?: ShipmentReadinessStatus;
+  type?: ShipmentType;
+  storageEndsAt?: string | null;
+  confirmedAt: string;
+}
+
 export interface ShipmentCard {
   id: string;
   barcode: string;
@@ -33,6 +40,7 @@ export interface ShipmentCard {
   storageEndsAt: string | null;
   incomingOperation?: IncomingOperation | null;
   manualRegistration?: { originalBarcode: string; confirmedAt: string };
+  operatorConfirmation?: OperatorConfirmation;
 }
 
 export interface SourceConflict {
@@ -91,6 +99,21 @@ export interface RegisterShipmentCommand extends LookupShipmentCommand {
   fields: EditableShipmentFields;
   confirmed: boolean;
 }
+
+export interface SaveShipmentDataCommand {
+  shipmentId: string;
+  shipmentRevision: number;
+  verified: EditableShipmentFields;
+  confirmation?: Omit<OperatorConfirmation, 'confirmedAt'>;
+}
+
+export type SaveShipmentDataError =
+  | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
+  | { code: 'SOURCE_UNAVAILABLE' }
+  | { code: 'STATE_CHANGED'; entity: 'shipment' }
+  | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields | 'storageEndsAt')[] };
+
+export type SaveShipmentDataResult = Result<{ shipment: ShipmentCard }, SaveShipmentDataError>;
 
 export interface PreparePlacementCommand {
   batchId: string;
@@ -225,6 +248,7 @@ export interface AssemblyService extends DispatchService {
   getBatch(command: GetBatchCommand): Promise<GetBatchResult>;
   lookupShipment(command: LookupShipmentCommand): Promise<LookupShipmentResult>;
   registerShipment(command: RegisterShipmentCommand): Promise<RegisterShipmentResult>;
+  saveShipmentData(command: SaveShipmentDataCommand): Promise<SaveShipmentDataResult>;
   preparePlacement(command: PreparePlacementCommand): Promise<PreparePlacementResult>;
   confirmPlacement(command: ConfirmPlacementCommand): Promise<ConfirmPlacementResult>;
 }

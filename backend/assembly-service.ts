@@ -8,6 +8,7 @@ import type {
   PlacementError,
   PreparePlacementCommand,
   RegisterShipmentResult,
+  SaveShipmentDataResult,
   ShipmentCard,
   ShipmentGroup,
   SourceConflict,
@@ -19,7 +20,7 @@ import { createDispatchService } from './dispatch-service.ts';
 import type { DispatchSettings } from './dispatch-snapshot.ts';
 import { normalizeBarcode, resolveShipment } from './shipment-sources.ts';
 import type { ShipmentProvider } from './shipment-sources.ts';
-import { shipmentReadinessIssue } from './shipment-readiness.ts';
+import { isStorageDeadline, shipmentReadinessIssue } from './shipment-readiness.ts';
 import { fitsDirectionAndGroup, projectContainerGross } from './container-placement-rules.ts';
 
 interface AssemblyOptions {
@@ -44,10 +45,18 @@ type ResolvedShipment = Awaited<ReturnType<typeof resolveShipment>>;
 
 function placementShipment(confirmed: ShipmentCard | undefined, resolved: ResolvedShipment) {
   const current = resolved?.shipment;
-  if (current?.incomingOperation !== undefined) return current;
+  let base: ShipmentCard | undefined;
+  if (current?.incomingOperation !== undefined) base = current;
   // A confirmed snapshot is useful for history, but cannot establish that an operation still exists.
-  if (confirmed?.incomingOperation !== undefined) return { ...confirmed, incomingOperation: null };
-  return confirmed ?? current;
+  else if (confirmed?.incomingOperation !== undefined) base = { ...confirmed, incomingOperation: null };
+  else base = confirmed ?? current;
+  if (!base || !confirmed) return base;
+  return {
+    ...base,
+    fields: confirmed.fields,
+    revision: confirmed.revision,
+    ...(confirmed.operatorConfirmation ? { operatorConfirmation: confirmed.operatorConfirmation } : {}),
+  };
 }
 
 export function createAssemblyService(options: AssemblyOptions): AssemblyService {
@@ -185,6 +194,47 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
         return {
           result: { ok: true, value: { shipment, created: true } },
           nextState: { ...state, registeredShipments: [...registered, shipment] },
+        };
+      });
+    },
+
+    async saveShipmentData(command) {
+      const resolved = await resolveShipment(providers, (provider) => provider.findById(command.shipmentId))
+        .catch(() => undefined);
+      const { fields, invalid } = validateFields(command.verified);
+      const invalidFields: (keyof EditableShipmentFields | 'storageEndsAt')[] = [...invalid];
+      const confirmation = command.confirmation;
+      if (confirmation?.storageEndsAt !== undefined && confirmation.storageEndsAt !== null
+        && !isStorageDeadline(confirmation.storageEndsAt)) invalidFields.push('storageEndsAt');
+      if (invalidFields.length) return { ok: false, error: { code: 'INVALID_FIELDS', fields: invalidFields } };
+
+      return store.update<SaveShipmentDataResult>((state) => {
+        const confirmed = state.confirmedShipments.find(({ id }) => id === command.shipmentId);
+        const base = placementShipment(confirmed, resolved ?? null)
+          ?? state.registeredShipments?.find(({ id }) => id === command.shipmentId);
+        if (!base) {
+          return { result: { ok: false, error: resolved === undefined
+            ? { code: 'SOURCE_UNAVAILABLE' }
+            : { code: 'SHIPMENT_NOT_FOUND', shipmentId: command.shipmentId } } };
+        }
+        if (base.revision !== command.shipmentRevision) {
+          return { result: { ok: false, error: { code: 'STATE_CHANGED', entity: 'shipment' } } };
+        }
+        const shipment: ShipmentCard = {
+          ...base,
+          fields,
+          type: confirmation?.type ?? base.type,
+          revision: base.revision + 1,
+          operatorConfirmation: confirmation
+            ? { ...confirmation, confirmedAt: new Date(now()).toISOString() }
+            : base.operatorConfirmation,
+        };
+        return {
+          result: { ok: true, value: { shipment } },
+          nextState: {
+            ...state,
+            confirmedShipments: [...state.confirmedShipments.filter(({ id }) => id !== shipment.id), shipment],
+          },
         };
       });
     },

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { createBrowserDemoAssemblyService } from '../../backend/demo-assembly.ts';
 import type {
   ConfirmPlacementCommand, ContainerOperationResult, ContainerSummary, EditableShipmentFields,
-  LookupShipmentResult, OpenContainerCommand, PreparePlacementCommand,
+  LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PreparePlacementCommand,
 } from '../../common/assembly.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { directionName, fieldLabels, formatMass, formatReadiness, shipmentError, sourceLabels, storageError, typeLabels } from './assembly-display.ts';
@@ -12,6 +12,7 @@ import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
 import { ArchivePanel } from './archive-panel.tsx';
 import { ManualRegistrationForm } from './manual-registration-form.tsx';
+import { ShipmentDataDialog } from './shipment-data-dialog.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment } from './container-controls.tsx';
 
@@ -32,11 +33,12 @@ export function AssemblyWorkspace() {
   const [card, setCard] = useState<Card>();
   const [unknownBarcode, setUnknownBarcode] = useState<string>();
   const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [dataOpen, setDataOpen] = useState(false);
   const [draft, setDraft] = useState<ShipmentDraft>({ kind: '', destinationPostalCode: '', weightGrams: '' });
   const [offer, setOffer] = useState<Offer>();
   const [overflow, setOverflow] = useState<PreparePlacementCommand>();
   const [overflowModel, setOverflowModel] = useState('');
-  const [busy, setBusy] = useState<'lookup' | 'registration' | 'prepare' | 'confirm' | 'container'>();
+  const [busy, setBusy] = useState<'lookup' | 'registration' | 'prepare' | 'confirm' | 'container' | 'save'>();
   const [notice, setNotice] = useState<Notice>();
   const [batchNotice, setBatchNotice] = useState<Notice>();
   const [archiveRevision, setArchiveRevision] = useState(0);
@@ -101,6 +103,7 @@ export function AssemblyWorkspace() {
     setCard(undefined);
     setUnknownBarcode(undefined);
     setRegistrationOpen(false);
+    setDataOpen(false);
     setOffer(undefined);
     setOverflow(undefined);
     setNotice(undefined);
@@ -149,6 +152,40 @@ export function AssemblyWorkspace() {
       setDraft(draftFromCard(found.value));
     } catch {
       fail(storageError);
+    } finally {
+      writing.current = false;
+      setBusy(undefined);
+    }
+  }
+
+  async function saveShipmentData(verified: EditableShipmentFields, confirmation?: Omit<OperatorConfirmation, 'confirmedAt'>) {
+    if (!card || busy || writing.current) return;
+    writing.current = true;
+    setBusy('save');
+    setNotice(undefined);
+    const id = requestId.current;
+    try {
+      const result = await service.saveShipmentData({
+        shipmentId: card.shipment.id, shipmentRevision: card.shipment.revision, verified, confirmation,
+      });
+      if (id !== requestId.current) return;
+      if (!result.ok) {
+        const error = result.error;
+        fail(error.code === 'INVALID_FIELDS'
+          ? `Проверьте поля: ${error.fields.map((field) => fieldLabels[field]).join(', ')}.`
+          : error.code === 'STATE_CHANGED'
+            ? 'Карточка изменилась другим действием. Данные перечитаны, повторите сохранение.'
+            : error.code === 'SOURCE_UNAVAILABLE' ? storageError : 'Отправление не найдено. Повторите поиск.');
+        if (error.code === 'STATE_CHANGED') await reloadCard(card, id);
+        return;
+      }
+      setDataOpen(false);
+      setOffer(undefined);
+      setOverflow(undefined);
+      setNotice({ tone: 'success', text: 'Данные отправления сохранены.' });
+      await reloadCard(card, id);
+    } catch {
+      if (id === requestId.current) fail(storageError);
     } finally {
       writing.current = false;
       setBusy(undefined);
@@ -338,6 +375,13 @@ export function AssemblyWorkspace() {
                     ))}</ul>
                   </div>
                 )}
+                <div className="container-actions">
+                  <button type="button" className="secondary" disabled={busy !== undefined}
+                    onClick={() => setDataOpen(true)}>Открыть данные</button>
+                </div>
+                {dataOpen && <ShipmentDataDialog card={card.shipment} conflicts={card.conflicts} busy={busy === 'save'}
+                  onSave={(verified, confirmation) => void saveShipmentData(verified, confirmation)}
+                  onCancel={() => { setDataOpen(false); firstField.current?.focus(); }} />}
                 <form onSubmit={prepare}>
                   <fieldset disabled={busy !== undefined || card.shipment.type === 'unverified'}>
                     <div className="fields">

@@ -380,3 +380,91 @@ test('показывает закрытую партию и сохраняет �
     error: { code: 'BATCH_NOT_FOUND', batchId: 'missing' },
   });
 });
+
+test('сохранение данных без вложения не меняет партию и разрешает спор готовности по D-15', async () => {
+  const service = createDemoAssemblyService();
+  const batchQuery = { batchId: demoAssembly.batchId };
+  const before = await service.getBatch(batchQuery);
+  assert.ok(before.ok);
+  const found = await service.lookupShipment({ barcode: 'I000000000010' });
+  assert.ok(found.ok);
+  assert.equal(found.value.preparationIssue?.code, 'SOURCE_CONFLICT');
+
+  const saved = await service.saveShipmentData({
+    shipmentId: found.value.shipment.id,
+    shipmentRevision: found.value.shipment.revision,
+    verified: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 100 },
+    confirmation: { readiness: 'ready' },
+  });
+  assert.ok(saved.ok);
+  assert.equal(saved.value.shipment.operatorConfirmation?.readiness, 'ready');
+  assert.ok(saved.value.shipment.operatorConfirmation?.confirmedAt);
+  assert.deepEqual(await service.getBatch(batchQuery), before);
+
+  const reread = await service.lookupShipment({ barcode: 'I000000000010' });
+  assert.ok(reread.ok);
+  assert.equal(reread.value.preparationIssue, undefined);
+  assert.equal(reread.value.shipment.fields.weightGrams, 100);
+  const command = placementCommand(reread.value.shipment);
+  const prepared = await service.preparePlacement(command);
+  assert.ok(prepared.ok);
+  const confirmed = await service.confirmPlacement({
+    ...command, containerId: prepared.value.container.id, containerRevision: prepared.value.container.revision,
+  });
+  assert.ok(confirmed.ok);
+});
+
+test('подтверждение оператора проверяет ревизию, поля и формат срока хранения', async () => {
+  const service = createDemoAssemblyService();
+  const found = await service.lookupShipment({ barcode: 'I000000000005' });
+  assert.ok(found.ok);
+  const { shipment } = found.value;
+  const verified = { kind: 'Письмо', destinationPostalCode: '000101', weightGrams: 130 };
+  assert.deepEqual(await service.saveShipmentData({
+    shipmentId: shipment.id, shipmentRevision: shipment.revision + 5, verified,
+  }), { ok: false, error: { code: 'STATE_CHANGED', entity: 'shipment' } });
+  assert.deepEqual(await service.saveShipmentData({
+    shipmentId: shipment.id, shipmentRevision: shipment.revision, verified: { ...verified, weightGrams: 0 },
+  }), { ok: false, error: { code: 'INVALID_FIELDS', fields: ['weightGrams'] } });
+  assert.deepEqual(await service.saveShipmentData({
+    shipmentId: shipment.id, shipmentRevision: shipment.revision, verified,
+    confirmation: { storageEndsAt: '2026-11-28' },
+  }), { ok: false, error: { code: 'INVALID_FIELDS', fields: ['storageEndsAt'] } });
+
+  const blocked = await service.saveShipmentData({
+    shipmentId: shipment.id, shipmentRevision: shipment.revision, verified,
+    confirmation: { readiness: 'not-ready' },
+  });
+  assert.ok(blocked.ok);
+  const blockedRead = await service.lookupShipment({ barcode: 'I000000000005' });
+  assert.ok(blockedRead.ok);
+  assert.equal(blockedRead.value.preparationIssue?.code, 'NOT_READY');
+  assert.equal(blockedRead.value.preparationIssue?.code === 'NOT_READY' && blockedRead.value.preparationIssue.reason, 'SOURCE_NOT_READY');
+
+  const ready = await service.saveShipmentData({
+    shipmentId: blocked.value.shipment.id, shipmentRevision: blocked.value.shipment.revision, verified,
+    confirmation: { readiness: 'ready' },
+  });
+  assert.ok(ready.ok);
+  const prepared = await service.preparePlacement(placementCommand(ready.value.shipment));
+  assert.ok(prepared.ok);
+});
+
+test('подтверждённая готовность открывает вложение ручной регистрации', async () => {
+  const service = createDemoAssemblyService();
+  const registered = await service.registerShipment({
+    barcode: 'IN000000000099', confirmed: true,
+    fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 210 },
+  });
+  assert.ok(registered.ok);
+  const blocked = await service.preparePlacement(placementCommand(registered.value.shipment));
+  assert.equal(!blocked.ok && blocked.error.code, 'NOT_READY');
+  const saved = await service.saveShipmentData({
+    shipmentId: registered.value.shipment.id, shipmentRevision: registered.value.shipment.revision,
+    verified: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 210 },
+    confirmation: { readiness: 'ready', type: 'accepted' },
+  });
+  assert.ok(saved.ok);
+  const prepared = await service.preparePlacement(placementCommand(saved.value.shipment));
+  assert.ok(prepared.ok);
+});
