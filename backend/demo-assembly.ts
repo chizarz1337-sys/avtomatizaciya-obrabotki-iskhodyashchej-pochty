@@ -7,6 +7,7 @@ import { createIndexedDbAssemblyStore } from './indexeddb-assembly-store.ts';
 import type { IndexedDbAssemblyOptions } from './indexeddb-assembly-store.ts';
 import { createMockShipmentProvider } from './shipment-sources.ts';
 import { readDemoDispatchPlan } from './demo-dispatch-plan.ts';
+import { classifyDemoContainer } from './container-category.ts';
 import { syntheticImportShipments } from './import/shipment-import.fixtures.ts';
 
 const readinessExamples = [
@@ -69,8 +70,7 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
       ...(withDispatchPlan ? { dispatchPlan: readDemoDispatchPlan } : {}),
       ...(routeManifests ? { manifest: {
         destinations: new Map(demoAssembly.directions.map(({ id, routeId, exchangePointId }) => [id, { routeId, exchangePointId }])),
-        classify: (place) => ({ kind: 'container' as const, ems: false,
-          category: place.modelId === 'demo-canvas-bag' ? undefined : 'collective' as const, marks: [] }),
+        classify: (place: Parameters<typeof classifyDemoContainer>[0]) => classifyDemoContainer(place),
       } } : {}),
     },
     initialPlacements: new Map(demoAssembly.shipments

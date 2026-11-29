@@ -26,6 +26,24 @@ export const demoContainerModels: readonly ContainerModel[] = [{
   tareWeightGrams: 500,
   maxGrossWeightGrams: 10000,
   requiresTareNumber: true,
+}, {
+  id: 'demo-ems-box',
+  name: 'Учебная коробка EMS',
+  allowedGroups: ['EMS'],
+  tareWeightGrams: 50,
+  maxGrossWeightGrams: 10000,
+}, {
+  id: 'demo-firstclass-box',
+  name: 'Учебная коробка писем 1-го класса',
+  allowedGroups: ['ПК'],
+  tareWeightGrams: 50,
+  maxGrossWeightGrams: 10000,
+}, {
+  id: 'demo-registered-box',
+  name: 'Учебная коробка заказных отправлений',
+  allowedGroups: ['ПК', 'ПО'],
+  tareWeightGrams: 50,
+  maxGrossWeightGrams: 10000,
 }];
 
 export const demoAssembly = {
@@ -35,7 +53,14 @@ export const demoAssembly = {
     { id: 'demo-north', name: 'Учебное направление Север', postalCode: '000101', routeId: 'north-route', exchangePointId: 'north-ops' },
     { id: 'demo-south', name: 'Учебное направление Юг', postalCode: '000201', routeId: 'south-route', exchangePointId: 'south-ops' },
   ],
-  groupsByKind: { Письмо: 'ПК', Посылка: 'ПО' } satisfies Record<string, ShipmentGroup>,
+  groupsByKind: {
+    Письмо: 'ПК', Посылка: 'ПО',
+    'Письмо 1-го класса': 'ПК', 'Бандероль 1-го класса': 'ПК', 'Бланк уведомления 1-го класса': 'ПК',
+    'Посылка 1-го класса': 'ПО', 'ВГПО 1-го класса': 'ПО', 'Бандероль': 'ПК', 'Почтовая карточка': 'ПК',
+    'Секограмма': 'ПК', 'Мелкий пакет': 'ПО', 'Бандероль-комплект': 'ПК',
+    'Отправление EMS': 'EMS', 'Посылка курьер EMS': 'EMS', 'EMS оптимальное': 'EMS',
+    'Бизнес курьер': 'EMS', 'Бизнес курьер экспресс': 'EMS', 'EMS РТ': 'EMS', 'EMS Тендер': 'EMS',
+  } satisfies Record<string, ShipmentGroup>,
   shipments: [
     {
       id: 'demo-letter',
@@ -99,6 +124,33 @@ export const demoAssembly = {
       sources: ['registration', 'incoming'],
       fields: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 500 },
       storageEndsAt: null,
+    },
+    {
+      id: 'demo-ems',
+      barcode: 'ЕA0123456789RU',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Отправление EMS', destinationPostalCode: '000201', weightGrams: 500 },
+      storageEndsAt: '2026-11-26T18:00:00+03:00',
+    },
+    {
+      id: 'demo-firstclass',
+      barcode: 'I000000000012',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Письмо 1-го класса', destinationPostalCode: '000101', weightGrams: 80 },
+      storageEndsAt: '2026-11-26T18:00:00+03:00',
+    },
+    {
+      id: 'demo-registered',
+      barcode: 'I000000000013',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Бандероль', destinationPostalCode: '000101', weightGrams: 120 },
+      storageEndsAt: '2026-11-26T18:00:00+03:00',
     },
   ] satisfies readonly ShipmentCard[],
   sourceOverrides: [
