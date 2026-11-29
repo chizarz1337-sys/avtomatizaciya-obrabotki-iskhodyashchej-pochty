@@ -113,6 +113,10 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   min-width: 320px;
@@ -236,12 +240,15 @@ a:hover {
   scrollbar-width: thin;
 }
 
-.main-nav a {
+.main-nav button {
   display: inline-flex;
   align-items: center;
   min-height: 36px;
   padding: 0 10px;
+  border: 0;
   border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
@@ -249,12 +256,12 @@ a:hover {
   white-space: nowrap;
 }
 
-.main-nav a:hover {
+.main-nav button:hover {
   color: var(--link);
   border-bottom-color: var(--line-soft);
 }
 
-.main-nav a[aria-current="location"] {
+.main-nav button[aria-current="page"] {
   color: var(--link);
   border-bottom-color: var(--link);
 }
@@ -928,7 +935,7 @@ details > form p + label {
 
 /* Документы партии */
 .documents-panel {
-  margin-top: var(--space-5);
+  margin-top: 0;
 }
 
 .documents-panel > .print-document {
@@ -1183,7 +1190,7 @@ details > form p + label {
 
 /* Архив */
 .archive-panel {
-  margin-top: var(--space-5);
+  margin-top: 0;
 }
 
 .archive-filters {
@@ -1339,12 +1346,6 @@ button.icon-button svg {
   }
 }
 
-@media (min-width: 1200px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    gap: var(--space-5);
-  }
-}
 
 @media (max-width: 480px) {
   .scan-row {
@@ -1397,12 +1398,14 @@ button.icon-button svg {
   }
 
   #root > :not(main),
-  main > :not(.documents-panel.print-ready),
+  main > :not(.screen-documents),
+  .screen-documents > :not(.documents-panel.print-ready),
   .documents-panel > :not(.print-document) {
     display: none;
   }
 
   main,
+  .screen-documents,
   .documents-panel,
   .print-document {
     display: block;
@@ -1471,5 +1474,18 @@ button.icon-button svg {
 
   .manifest-matrix {
     min-width: 0;
+    table-layout: fixed;
+  }
+
+  .manifest-matrix th,
+  .manifest-matrix td {
+    padding: 1mm;
+    font-size: 8pt;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+
+  .manifest-matrix th:first-child {
+    width: 22mm;
   }
 }
