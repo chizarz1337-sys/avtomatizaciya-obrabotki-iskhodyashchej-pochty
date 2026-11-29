@@ -225,6 +225,19 @@ test('archive filters and paginates using inclusive Moscow dates', async () => {
   assert.deepEqual(await service.searchArchive({ from: '2026-02-30' }), { ok: false, error: { code: 'INVALID_FILTER' } });
 });
 
+test('снимок ярлыка содержит категорию классификации и пустой список отметок', async () => {
+  const service = createDemoAssemblyService(createMemoryAssemblyStore(createDemoAssemblyState()), true);
+  await closeContainers(service);
+  const view = value(await service.generateDocuments(batchId));
+  const labels = view.records.filter(({ snapshot }) => snapshot.kind === 'label');
+  assert.equal(labels.length, 2);
+  for (const { snapshot } of labels) {
+    assert.ok(snapshot.kind === 'label');
+    assert.equal(snapshot.place.category, 'collective');
+    assert.deepEqual(snapshot.place.marks, []);
+  }
+});
+
 test('empty places are excluded from the manifest and never get a label', async () => {
   const service = createDemoAssemblyService();
   const opened = await service.openContainer({ batchId, directionId: north.directionId, group: 'ПО', modelId: 'demo-box' });

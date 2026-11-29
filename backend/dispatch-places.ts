@@ -28,19 +28,25 @@ export function collectPlaces(state: AssemblyState, batchId: string, settings: D
   const closed: DocumentPlace[] = containers
     .filter(({ status }) => status === 'closed')
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map((container) => ({
-      containerId: container.id,
-      revision: container.revision,
-      directionId: container.directionId,
-      directionName: settings.directionName(container.directionId),
-      modelId: container.modelId,
-      modelName: settings.models.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Тара',
-      groups: container.allowedGroups,
-      grossWeightGrams: container.grossWeightGrams,
-      shipmentCount: counts.get(container.id) ?? 0,
-      tareNumber: container.tareNumber,
-      sealNumber: container.sealNumber,
-    }));
+    .map((container) => {
+      const place: DocumentPlace = {
+        containerId: container.id,
+        revision: container.revision,
+        directionId: container.directionId,
+        directionName: settings.directionName(container.directionId),
+        modelId: container.modelId,
+        modelName: settings.models.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Тара',
+        groups: container.allowedGroups,
+        grossWeightGrams: container.grossWeightGrams,
+        shipmentCount: counts.get(container.id) ?? 0,
+        tareNumber: container.tareNumber,
+        sealNumber: container.sealNumber,
+      };
+      const position = settings.manifest?.classify(place);
+      return position?.kind === 'container' && position.category
+        ? { ...place, category: position.category, marks: position.marks }
+        : place;
+    });
   const openDirections = containers.filter(({ status }) => status === 'open').map(({ directionId }) => directionId);
   return { open, openDirections, closed };
 }

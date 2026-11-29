@@ -12,7 +12,8 @@
     "test": "node --test",
     "build": "vite build",
     "preview": "vite preview",
-    "import:shipments": "node backend/import/run-import.ts"
+    "import:shipments": "node backend/import/run-import.ts",
+    "document:code": "node backend/document-code-cli.ts"
   },
   "dependencies": {
     "react": "^19.2.0",

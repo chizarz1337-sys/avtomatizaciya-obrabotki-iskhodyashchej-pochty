@@ -12,6 +12,10 @@ export interface DocumentPlace {
   shipmentCount: number;
   tareNumber?: string;
   sealNumber?: string;
+  // Печатаемые реквизиты ярлыка по образцу: категория ёмкости и отметки из классификации.
+  // Старые снимки могут не содержать эти поля.
+  category?: string;
+  marks?: readonly string[];
 }
 
 interface DocumentHeader {
