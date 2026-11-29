@@ -5,27 +5,53 @@ import type {
   ConfirmPlacementCommand, ContainerOperationResult, ContainerSummary, EditableShipmentFields,
   LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PreparePlacementCommand,
 } from '../../common/assembly.ts';
+import { fitsDirectionAndGroup, projectContainerGross } from '../../backend/container-placement-rules.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
-import { directionName, fieldLabels, formatMass, formatReadiness, shipmentError, sourceLabels, storageError, typeLabels } from './assembly-display.ts';
+import { directionName, fieldLabels, formatMass, shipmentError, storageError } from './assembly-display.ts';
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
+import type { RouteFormDraft } from './route-manifest-form.tsx';
 import { ArchivePanel } from './archive-panel.tsx';
 import { ManualRegistrationForm } from './manual-registration-form.tsx';
+import { ShipmentCardDetails } from './shipment-card-details.tsx';
 import { ShipmentDataDialog } from './shipment-data-dialog.tsx';
+import { ThemeSelector } from './theme-selector.tsx';
 import type { BatchView } from './batch-panel.tsx';
-import { containerError, modelOptionLabel, openingsForShipment } from './container-controls.tsx';
+import { containerError, modelOptionLabel, openingsForShipment, shipmentGroup } from './container-controls.tsx';
 
 type Card = Extract<LookupShipmentResult, { ok: true }>['value'];
-type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number };
+type PlacementChoice = { container: ContainerSummary; projectedGrossWeightGrams: number };
+type Offer = {
+  command: ConfirmPlacementCommand;
+  choices: readonly PlacementChoice[];
+  recommendedId: string;
+  choicesUnavailable: boolean;
+  focusResult: boolean;
+};
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
-const service = createBrowserDemoAssemblyService(undefined, true);
+const service = createBrowserDemoAssemblyService(undefined, true, true);
 const batchQuery = { batchId: demoAssembly.batchId };
 const editableFields: ReadonlyArray<keyof EditableShipmentFields> = ['kind', 'destinationPostalCode', 'weightGrams'];
 
 function draftFromCard(card: Card): ShipmentDraft {
   const { kind, destinationPostalCode, weightGrams } = card.shipment.fields;
   return { kind: kind ?? '', destinationPostalCode: destinationPostalCode ?? '', weightGrams: String(weightGrams ?? '') };
+}
+
+function placementCommand(card: Card, verified: EditableShipmentFields): PreparePlacementCommand {
+  const { id, revision, incomingOperation } = card.shipment;
+  return { ...batchQuery, shipmentId: id, shipmentRevision: revision,
+    incomingOperation: incomingOperation ?? undefined, verified };
+}
+
+function verifiedFromLookup(card: Card): EditableShipmentFields | undefined {
+  const { type, fields } = card.shipment;
+  const { kind, destinationPostalCode, weightGrams } = fields;
+  if (type === 'unverified' || card.preparationIssue || card.conflicts.length) return;
+  if (!kind?.trim() || !destinationPostalCode || !/^\d{6}$/.test(destinationPostalCode)
+    || weightGrams === null || !Number.isSafeInteger(weightGrams) || weightGrams <= 0) return;
+  return { kind, destinationPostalCode, weightGrams };
 }
 
 export function AssemblyWorkspace() {
@@ -41,11 +67,12 @@ export function AssemblyWorkspace() {
   const [busy, setBusy] = useState<'lookup' | 'registration' | 'prepare' | 'confirm' | 'container' | 'save'>();
   const [notice, setNotice] = useState<Notice>();
   const [batchNotice, setBatchNotice] = useState<Notice>();
+  const [routeEdits, setRouteEdits] = useState<Partial<Record<string, RouteFormDraft>>>({});
   const [archiveRevision, setArchiveRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
-  const firstField = useRef<HTMLInputElement>(null);
-  const confirmButton = useRef<HTMLButtonElement>(null);
+  const fields = useRef<Partial<Record<keyof EditableShipmentFields, HTMLInputElement>>>({});
+  const resultHeading = useRef<HTMLHeadingElement>(null);
   const requestId = useRef(0);
   const batchRequestId = useRef(0);
   const writing = useRef(false);
@@ -66,10 +93,17 @@ export function AssemblyWorkspace() {
 
   useEffect(() => { void refreshBatch(); }, [refreshBatch]);
   useEffect(() => {
-    if (card?.shipment.type === 'unverified') scanInput.current?.focus();
-    else if (card) firstField.current?.focus();
+    if (!card) return;
+    if (card.shipment.type === 'unverified') {
+      scanInput.current?.focus();
+    } else if (!verifiedFromLookup(card)) {
+      const target = editableFields.find((field) => card.conflicts.some((conflict) => conflict.field === field))
+        ?? editableFields.find((field) => card.shipment.fields[field] == null)
+        ?? 'kind';
+      fields.current[target]?.focus();
+    }
   }, [card]);
-  useEffect(() => { if (offer && !busy) confirmButton.current?.focus(); }, [offer, busy]);
+  useEffect(() => { if (offer?.focusResult && !busy) resultHeading.current?.focus(); }, [offer, busy]);
 
   const fail = (text: string) => setNotice({ tone: 'error', text });
 
@@ -95,11 +129,11 @@ export function AssemblyWorkspace() {
     return fresh.value;
   }
 
-  async function findShipment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function findShipment(input: string) {
     if (writing.current) return;
     const id = ++requestId.current;
     setBusy('lookup');
+    setBarcode(input);
     setCard(undefined);
     setUnknownBarcode(undefined);
     setRegistrationOpen(false);
@@ -108,7 +142,7 @@ export function AssemblyWorkspace() {
     setOverflow(undefined);
     setNotice(undefined);
     try {
-      const result = await service.lookupShipment({ barcode });
+      const result = await service.lookupShipment({ barcode: input });
       if (id !== requestId.current) return;
       if (!result.ok) {
         if (result.error.code === 'SHIPMENT_NOT_FOUND') {
@@ -121,6 +155,13 @@ export function AssemblyWorkspace() {
       setBarcode(result.value.shipment.barcode);
       setCard(result.value);
       setDraft(draftFromCard(result.value));
+      const verified = verifiedFromLookup(result.value);
+      if (verified) {
+        // Keep the scanner input active. A second Enter may be part of the scan.
+        scanInput.current?.focus();
+        setBusy('prepare');
+        await propose(placementCommand(result.value, verified), id, result.value, false);
+      }
     } catch {
       if (id === requestId.current) fail(storageError);
     } finally {
@@ -183,7 +224,9 @@ export function AssemblyWorkspace() {
       setOffer(undefined);
       setOverflow(undefined);
       setNotice({ tone: 'success', text: 'Данные отправления сохранены.' });
-      await reloadCard(card, id);
+      const fresh = await reloadCard(card, id);
+      const cleaned = fresh && verifiedFromLookup(fresh);
+      if (fresh && cleaned) await propose(placementCommand(fresh, cleaned), id, fresh, false);
     } catch {
       if (id === requestId.current) fail(storageError);
     } finally {
@@ -192,7 +235,7 @@ export function AssemblyWorkspace() {
     }
   }
 
-  async function propose(command: PreparePlacementCommand, id: number) {
+  async function propose(command: PreparePlacementCommand, id: number, currentCard: Card | undefined, focusResult = true) {
     const result = await service.preparePlacement(command);
     if (id !== requestId.current) return false;
     setOverflow(undefined);
@@ -201,12 +244,26 @@ export function AssemblyWorkspace() {
       if (needsContainer) setOverflow(command);
       fail(shipmentError(result.error) + (needsContainer && !openingsForShipment(command.verified).length
         ? ' Ни одна учебная модель не вмещает отправление. Проверьте массу.' : ''));
-      if (card && (result.error.code === 'STATE_CHANGED' || result.error.code === 'SOURCE_CONFLICT'
-        || result.error.code === 'NOT_READY')) await reloadCard(card, id);
+      if (currentCard && (result.error.code === 'STATE_CHANGED' || result.error.code === 'SOURCE_CONFLICT'
+        || result.error.code === 'NOT_READY')) await reloadCard(currentCard, id);
       return false;
     }
-    const { container, projectedGrossWeightGrams } = result.value;
-    setOffer({ container, projectedGrossWeightGrams,
+    const recommended = result.value;
+    const { container } = recommended;
+    const current = await service.getBatch({ batchId: command.batchId }).catch(() => undefined);
+    if (id !== requestId.current) return false;
+
+    const group = shipmentGroup(command.verified.kind.trim());
+    const choices: PlacementChoice[] = [recommended];
+    if (current?.ok && group) {
+      for (const candidate of current.value.containers) {
+        if (candidate.id === container.id || candidate.status !== 'open'
+          || !fitsDirectionAndGroup(candidate, container.directionId, group)) continue;
+        const { grossWeightGrams, fits } = projectContainerGross(candidate, command.verified.weightGrams);
+        if (fits) choices.push({ container: candidate, projectedGrossWeightGrams: grossWeightGrams });
+      }
+    }
+    setOffer({ choices, recommendedId: container.id, choicesUnavailable: !current?.ok, focusResult,
       command: { ...command, containerId: container.id, containerRevision: container.revision } });
     return true;
   }
@@ -220,9 +277,7 @@ export function AssemblyWorkspace() {
     setNotice(undefined);
     setBusy('prepare');
     try {
-      await propose({ ...batchQuery, shipmentId: card.shipment.id, shipmentRevision: card.shipment.revision,
-        incomingOperation: card.shipment.incomingOperation ?? undefined,
-        verified: { ...draft, weightGrams: Number(draft.weightGrams) } }, id);
+      await propose(placementCommand(card, { ...draft, weightGrams: Number(draft.weightGrams) }), id, card);
     } catch {
       if (id === requestId.current) fail(storageError);
     } finally {
@@ -252,7 +307,8 @@ export function AssemblyWorkspace() {
         if (result.error.code === 'STATE_CHANGED') {
           const fresh = await reloadCard(card, id);
           void refreshBatch();
-          if (result.error.entity === 'container' && fresh?.shipment.revision === card.shipment.revision && await propose(offer.command, id)) {
+          if (result.error.entity === 'container' && fresh?.shipment.revision === card.shipment.revision && await propose(offer.command, id, fresh, false)) {
+            scanInput.current?.focus();
             setNotice({ tone: 'info', text: 'Предложение обновлено. Проверьте ёмкость перед подтверждением.' });
           }
         }
@@ -292,7 +348,7 @@ export function AssemblyWorkspace() {
       await refreshBatch();
       if (retryPlacement) {
         setOverflow(undefined);
-        await propose(retryPlacement, ++requestId.current);
+        await propose(retryPlacement, ++requestId.current, card);
       } else {
         setOverflow(undefined);
         setNotice(undefined);
@@ -307,6 +363,7 @@ export function AssemblyWorkspace() {
     }
   }
 
+  const selectedChoice = offer?.choices.find(({ container }) => container.id === offer.command.containerId);
   const openings = overflow ? openingsForShipment(overflow.verified) : [];
   const opening = openings.find(({ modelId }) => modelId === overflowModel) ?? openings[0];
   const scanLocked = busy === 'confirm' || busy === 'container' || busy === 'registration';
@@ -316,14 +373,18 @@ export function AssemblyWorkspace() {
   return (
     <>
       <header className="topbar"><div className="topbar-inner">
-        <span className="brand">Исходящая почта</span><span className="demo-label">Демо · вымышленные данные</span>
+        <span className="brand">Исходящая почта</span>
+        <div className="topbar-tools">
+          <span className="demo-label">Демо · вымышленные данные</span>
+          <ThemeSelector />
+        </div>
       </div></header>
       <main>
         <h1>Сборка партии</h1>
         <div className="workspace">
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
-            <form className="scan-form" onSubmit={findShipment}>
+            <form className="scan-form" onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
               <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
               <div className="scan-row">
                 <input id="barcode" ref={scanInput} className="barcode" value={barcode} autoFocus required
@@ -343,6 +404,7 @@ export function AssemblyWorkspace() {
               </div>
             </form>
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
+            {busy === 'prepare' && <p role="status">Подбираем ёмкость…</p>}
             {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
             {unknownBarcode && <>
               <div hidden={!registrationOpen}>
@@ -354,40 +416,22 @@ export function AssemblyWorkspace() {
             </>}
             {card && (
               <div className="details">
-                <h3>{typeLabels[card.shipment.type]} отправление</h3>
-                <p className="muted">{card.shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
-                {card.shipment.dataset === 'synthetic-import' &&
-                  <p className="muted">Источник данных: синтетический набор для демо.</p>}
-                {card.shipment.incomingOperation && <p className="muted">
-                  Входящая почта: {card.shipment.incomingOperation.type === 'forwarded'
-                    ? `досыл на индекс ${card.shipment.incomingOperation.destinationPostalCode}` : 'возврат'}
-                </p>}
-                {card.preparationIssue && (card.preparationIssue.code !== 'ROUTE_NOT_FOUND'
-                  || draft.destinationPostalCode.trim() === card.preparationIssue.destinationPostalCode) && (
-                  <p className="notice info" role="status">{shipmentError(card.preparationIssue)}</p>
-                )}
-                {card.conflicts.length > 0 && (
-                  <div className="notice conflict">
-                    <strong>Расхождения в данных</strong>
-                    <ul>{card.conflicts.map(({ field, values }) => (
-                      <li key={field}>{fieldLabels[field]}: {values.map(({ source, value }) =>
-                        `${sourceLabels[source]} — ${field === 'readiness' ? formatReadiness(value) : value ?? 'нет данных'}`).join('; ')}</li>
-                    ))}</ul>
-                  </div>
-                )}
+                <ShipmentCardDetails card={card} draftPostalCode={draft.destinationPostalCode} />
                 <div className="container-actions">
                   <button type="button" className="secondary" disabled={busy !== undefined}
                     onClick={() => setDataOpen(true)}>Открыть данные</button>
                 </div>
                 {dataOpen && <ShipmentDataDialog card={card.shipment} conflicts={card.conflicts} busy={busy === 'save'}
                   onSave={(verified, confirmation) => void saveShipmentData(verified, confirmation)}
-                  onCancel={() => { setDataOpen(false); firstField.current?.focus(); }} />}
-                <form onSubmit={prepare}>
+                  onCancel={() => { setDataOpen(false); fields.current.kind?.focus(); }} />}
+                <form onSubmit={prepare} onInvalid={() => {
+                  fail('Проверьте выделенные поля, затем подберите ёмкость.');
+                }}>
                   <fieldset disabled={busy !== undefined || card.shipment.type === 'unverified'}>
                     <div className="fields">
                       {editableFields.map((field) => (
                         <label key={field}>{fieldLabels[field]}
-                          <input ref={field === 'kind' ? firstField : undefined} name={field}
+                          <input ref={(input) => { if (input) fields.current[field] = input; else delete fields.current[field]; }} name={field}
                             type={field === 'weightGrams' ? 'number' : 'text'}
                             inputMode={field === 'kind' ? 'text' : 'numeric'}
                             min={field === 'weightGrams' ? 1 : undefined} required
@@ -418,12 +462,34 @@ export function AssemblyWorkspace() {
                 )}>Открыть подходящую ёмкость</button>
               </div>
             )}
-            {offer && (
-              <div className="offer">
-                <h3>Ёмкость для вложения</h3>
-                <p>{directionName(offer.container.directionId)} · <span className="barcode">{offer.container.id}</span></p>
-                <p>Масса после вложения: <strong>{formatMass(offer.projectedGrossWeightGrams)}</strong></p>
-                <button ref={confirmButton} type="button" disabled={busy !== undefined} onClick={() => void confirm()}>
+            {offer && selectedChoice && (
+              <div className="offer notice info">
+                <h3 ref={resultHeading} tabIndex={-1}>Ёмкость для вложения</h3>
+                <p role="status">{directionName(selectedChoice.container.directionId)}
+                  {' · '}<span className="barcode">{selectedChoice.container.id}</span>
+                  {' · Брутто после вложения: '}<strong>{formatMass(selectedChoice.projectedGrossWeightGrams)}</strong>
+                </p>
+                {offer.choices.length > 1 && <div>
+                  <label htmlFor="placement-container">Выбрать ёмкость</label>
+                  <select id="placement-container" value={selectedChoice.container.id} disabled={busy !== undefined} onChange={(event) => {
+                    const choice = offer.choices.find(({ container }) => container.id === event.target.value);
+                    if (!choice) return;
+                    setOffer({ ...offer, focusResult: false, command: { ...offer.command,
+                      containerId: choice.container.id, containerRevision: choice.container.revision } });
+                  }}>
+                    {offer.choices.map(({ container, projectedGrossWeightGrams }) => (
+                      <option key={container.id} value={container.id}>
+                        {container.id} · {formatMass(projectedGrossWeightGrams)}
+                        {container.id === offer.recommendedId ? ' · рекомендована' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>}
+                {!offer.choicesUnavailable && offer.choices.length === 1 && (
+                  <p>Доступна одна ёмкость. Другую можно открыть в рабочей партии.</p>
+                )}
+                {offer.choicesUnavailable && <p>Список других ёмкостей недоступен. Можно повторить подбор.</p>}
+                <button type="button" disabled={busy !== undefined} onClick={() => void confirm()}>
                   {busy === 'confirm' ? 'Сохраняем…' : 'Подтвердить вложение'}
                 </button>
               </div>
@@ -434,8 +500,17 @@ export function AssemblyWorkspace() {
             onOpen={openContainer} />
         </div>
         {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
-          disabled={busy !== undefined} onCorrected={() => void refreshBatch()}
+          routeEdits={routeEdits} onRouteEdit={(routeId, edited) => {
+            setRouteEdits((current) => {
+              const next = { ...current };
+              if (edited) next[routeId] = edited;
+              else delete next[routeId];
+              return next;
+            });
+          }}
+          disabled={busy !== undefined} onLookup={(input) => void findShipment(input)} onCorrected={() => void refreshBatch()}
           onDocumentsChanged={() => setArchiveRevision((revision) => revision + 1)} onTransferred={() => {
+            setRouteEdits({});
             setArchiveRevision((revision) => revision + 1);
             setOffer(undefined);
             setOverflow(undefined);

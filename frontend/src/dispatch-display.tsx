@@ -1,9 +1,7 @@
 import type { DispatchBlocker, DispatchError, DispatchDocument, PrintAttempt, PrintOutcome, TransferReceipt } from '../../common/documents.ts';
 
-const officeTime = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow',
-});
-export const formatOfficeTime = (value: string) => officeTime.format(new Date(value)) + ' (МСК)';
+import { formatOfficeTime } from './office-time.ts';
+
 export const documentTitle = (document: DispatchDocument) =>
   document.kind === 'label' ? 'Ярлык' : 'Накладная ф. 23-а';
 
@@ -24,6 +22,9 @@ export function errorMessage(error: DispatchError) {
     case 'INVALID_FILTER': return 'Проверьте даты и параметры поиска.';
     case 'MANIFEST_FIELDS_INVALID': return 'Проверьте количества обменной тары и время отправления.';
     case 'MANIFEST_COLUMN_INVALID': return 'Подтвердите одну из допустимых граф для каждой ёмкости.';
+    case 'PLAN_UNAVAILABLE': return 'План вывоза не подтверждён. Обновите план.';
+    case 'REMAINDER_UNRESOLVED': return 'Обработайте остаток или укажите причину вывоза с остатком.';
+    case 'REMAINDER_CHANGED': return 'План или состав изменился. Проверьте остаток и подтвердите заново.';
     case 'NOT_READY': return 'Партия пока не готова к передаче.';
   }
 }
@@ -53,7 +54,9 @@ export function PrintHistory({ attempts }: { attempts: readonly PrintAttempt[] }
 }
 
 export function TransferDetails({ receipt }: { receipt: TransferReceipt }) {
-  return <p role="status" className="notice success">
-    Партия передана · <strong>{receipt.id}</strong> · {formatOfficeTime(receipt.transferredAt)}
-  </p>;
+  return <div role="status" className="notice success">
+    <p>Партия передана · <strong>{receipt.id}</strong> · {formatOfficeTime(receipt.transferredAt)}</p>
+    {receipt.remainderOverride && <p>Вывоз с остатком: {receipt.remainderOverride.items.length}
+      {' · '}Ревизия {receipt.remainderOverride.revision} · Причина: {receipt.remainderOverride.reason}</p>}
+  </div>;
 }

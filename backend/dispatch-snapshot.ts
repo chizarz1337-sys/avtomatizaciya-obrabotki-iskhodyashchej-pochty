@@ -7,6 +7,8 @@ import type { DispatchSettings } from './dispatch-places.ts';
 import { prepareManifestRouteDrafts } from './manifest-route-drafts.ts';
 import { applicableColumns } from './manifest-columns.ts';
 
+import { readDispatchRemainder } from './dispatch-remainder.ts';
+
 export { collectPlaces };
 export type { DispatchSettings };
 
@@ -98,5 +100,9 @@ export function readDispatch(state: AssemblyState, batchId: string, settings: Di
     if (!record) blockers.push({ code: 'DOCUMENT_MISSING', documentId });
     else if (!record.printed) blockers.push({ code: 'PRINT_REQUIRED', documentId });
   }
-  return { records, blockers, transfer, ...(routeDrafts ? { routeDrafts } : {}) };
+  const remainder = !transfer && settings.dispatchPlan
+    ? readDispatchRemainder(state, batchId, settings.dispatchPlan,
+      (directionId) => settings.manifest?.destinations.get(directionId)?.routeId)
+    : undefined;
+  return { records, blockers, transfer, ...(routeDrafts ? { routeDrafts } : {}), ...(remainder ? { remainder } : {}) };
 }

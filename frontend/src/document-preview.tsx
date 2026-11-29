@@ -1,7 +1,7 @@
 import type { DispatchDocument } from '../../common/documents.ts';
 import { ContainerLabel } from './container-label.tsx';
 import { RelatedManifestPreview } from './related-manifest-preview.tsx';
-import { formatOfficeTime } from './dispatch-display.tsx';
+import { formatOfficeTime } from './office-time.ts';
 import { formatManifestWeight } from '../../backend/manifest-weights.ts';
 import { numberWords } from './number-words.ts';
 const kilograms = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });

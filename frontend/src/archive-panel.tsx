@@ -4,7 +4,8 @@ import type { ArchiveQuery, DispatchService, DocumentRecord, TransferReceipt } f
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { storageError } from './assembly-display.ts';
 import { DocumentPreview } from './document-preview.tsx';
-import { documentTitle, errorMessage, formatOfficeTime, PrintHistory, TransferDetails } from './dispatch-display.tsx';
+import { documentTitle, errorMessage, PrintHistory, TransferDetails } from './dispatch-display.tsx';
+import { formatOfficeTime } from './office-time.ts';
 
 const pageSize = 12;
 type ArchiveRecord = DocumentRecord & { transfer?: TransferReceipt; includedInTransfer: boolean };
@@ -124,7 +125,9 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
           <DocumentPreview document={selected.snapshot} />
           <PrintHistory attempts={selected.attempts} />
           {selected.transfer && <TransferDetails receipt={selected.transfer} />}
-          {selected.transfer && <p>Переданные документы доступны для просмотра.</p>}
+          {selected.transfer && <p>{selected.includedInTransfer
+            ? 'Версия вошла в вывоз. После передачи доступен просмотр.'
+            : 'Версия не вошла в вывоз. Она доступна в истории для просмотра.'}</p>}
           <p className="muted">Сформирован {formatOfficeTime(selected.snapshot.createdAt)}</p>
           <div className="container-actions">
             {(selected.snapshot.kind === 'label' ? [selected.snapshot.place] : selected.snapshot.places).map(({ containerId }) => (

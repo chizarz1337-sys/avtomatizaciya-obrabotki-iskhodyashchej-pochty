@@ -7,6 +7,9 @@ import { demoAssembly } from '../common/assembly.fixtures.ts';
 import { createBrowserDemoAssemblyService, createDemoAssemblyService, createDemoAssemblyState } from './demo-assembly.ts';
 import { createAssemblyService } from './assembly-service.ts';
 import { createMemoryAssemblyStore } from './assembly-store.ts';
+import { createIndexedDbAssemblyStore } from './indexeddb-assembly-store.ts';
+import { createDispatchService } from './dispatch-service.ts';
+import { readDemoDispatchPlan } from './demo-dispatch-plan.ts';
 import { collectPlaces, isCurrent } from './dispatch-snapshot.ts';
 import type { DispatchSettings } from './dispatch-snapshot.ts';
 import type { DispatchDocument } from '../common/documents.ts';
@@ -231,4 +234,79 @@ test('empty places are excluded from the manifest and never get a label', async 
   assert.ok(records.every(({ snapshot }) => snapshot.kind !== 'label' || snapshot.place.containerId !== opened.value.containers[0].id));
   const manifest = records.find(({ snapshot }) => snapshot.kind === 'manifest')?.snapshot;
   assert.ok(manifest?.kind === 'manifest' && manifest.places.length === 2);
+});
+
+test('остаток меняется только после записи и возвращается после извлечения', async () => {
+  const service = createDemoAssemblyService(undefined, true, true);
+  const read = async () => {
+    const plan = value(await service.getDispatch(batchId)).remainder;
+    assert.ok(plan?.status === 'ready');
+    return plan;
+  };
+  assert.deepEqual((await read()).items.map(({ barcode }) => barcode), ['I000000000004']);
+  const found = await service.lookupShipment({ barcode: 'I000000000004' });
+  assert.ok(found.ok);
+  const command = { batchId, shipmentId: found.value.shipment.id, shipmentRevision: found.value.shipment.revision,
+    verified: { kind: 'Посылка', destinationPostalCode: '000201', weightGrams: 700 } };
+  const offer = await service.preparePlacement(command);
+  assert.ok(offer.ok);
+  assert.equal((await read()).items.length, 1);
+  const confirmation = await service.confirmPlacement({ ...command, ...reference(offer.value.container) });
+  assert.ok(confirmation.ok);
+  assert.equal((await read()).items.length, 0);
+  const removed = await service.removePlacement({
+    batchId, shipmentId: command.shipmentId, source: reference(confirmation.value.container),
+  });
+  assert.ok(removed.ok);
+  assert.equal((await read()).items.length, 1);
+});
+
+test('остаток препятствует вывозу, а точное подтверждение сохраняет причину в архиве', async () => {
+  const options = { factory: new IDBFactory() };
+  const store = createIndexedDbAssemblyStore(createDemoAssemblyState(), options);
+  const service = createDemoAssemblyService(store, true, true);
+  await closeContainers(service);
+  const generated = value(await service.generateDocuments(batchId));
+  assert.ok(generated.routeDrafts?.length);
+  for (const draft of generated.routeDrafts) {
+    value(await service.saveRouteManifest({ batchId, routeId: draft.routeId, expectedVersion: 0, places: draft.places,
+      details: { exchangeBoxes: 0, exchangeBags: 0, departedAt: '', escort: '', credential: '', dispatchSeal: '' } }));
+  }
+  const view = value(await service.getDispatch(batchId));
+  const plan = view.remainder;
+  assert.ok(plan?.status === 'ready');
+  const expected = view.records.map(documentRef);
+  const override = { snapshotKey: plan.snapshotKey, reason: 'Учебная проверка полки' };
+  const unprinted = await service.transferBatch(batchId, expected, override);
+  assert.ok(!unprinted.ok && unprinted.error.code === 'NOT_READY');
+  for (const item of view.records) await markPrinted(service, item);
+  assert.deepEqual(await service.transferBatch(batchId, expected), { ok: false, error: { code: 'REMAINDER_UNRESOLVED' } });
+  assert.deepEqual(await service.transferBatch(batchId, expected, { ...override, snapshotKey: 'previous' }),
+    { ok: false, error: { code: 'REMAINDER_CHANGED' } });
+  assert.deepEqual(await service.transferBatch(batchId, expected, { ...override, reason: '  ' }),
+    { ok: false, error: { code: 'REMAINDER_UNRESOLVED' } });
+  const initialPlan = readDemoDispatchPlan(batchId);
+  assert.ok(initialPlan?.status === 'ready');
+  const alternateDispatch = (dispatchPlan: DispatchSettings['dispatchPlan']) => createDispatchService(store,
+    () => Date.parse(demoAssembly.now), {
+      origin: 'Учебное ОПС 000001', models: [], directionName: (id) => id, dispatchPlan,
+      manifest: {
+        destinations: new Map(demoAssembly.directions.map(({ id, routeId, exchangePointId }) =>
+          [id, { routeId, exchangePointId }])),
+        classify: () => ({ kind: 'container', ems: false, category: 'collective', marks: [] }),
+      },
+    });
+  assert.deepEqual(await alternateDispatch(() => undefined).transferBatch(batchId, expected, override),
+    { ok: false, error: { code: 'PLAN_UNAVAILABLE' } });
+  assert.deepEqual(await alternateDispatch(() => ({ ...initialPlan, revision: 2 })).transferBatch(batchId, expected, override),
+    { ok: false, error: { code: 'REMAINDER_CHANGED' } });
+  assert.equal((await store.read()).transfers?.length ?? 0, 0);
+  const receipt = value(await service.transferBatch(batchId, expected, override));
+  assert.equal(receipt.remainderOverride?.reason, override.reason);
+  assert.equal(receipt.remainderOverride?.revision, 1);
+  assert.deepEqual(receipt.remainderOverride?.items, plan.items);
+  const reopened = createBrowserDemoAssemblyService(options, true, true);
+  assert.deepEqual(value(await reopened.transferBatch(batchId)), receipt);
+  const archive = value(await reopened.searchArchive({ kind: 'manifest' }));
+  assert.equal(archive.records[0]?.transfer?.remainderOverride?.reason, override.reason);
 });

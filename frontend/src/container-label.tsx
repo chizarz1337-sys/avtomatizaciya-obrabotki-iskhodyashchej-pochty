@@ -1,5 +1,5 @@
 import type { DispatchDocument } from '../../common/documents.ts';
-import { formatOfficeTime } from './dispatch-display.tsx';
+import { formatOfficeTime } from './office-time.ts';
 
 export function ContainerLabel({ document }: { document: Extract<DispatchDocument, { kind: 'label' }> }) {
   const { place } = document;

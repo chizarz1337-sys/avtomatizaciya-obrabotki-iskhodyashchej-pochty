@@ -86,11 +86,33 @@ export interface DispatchBlocker {
   documentId?: string;
 }
 
+export interface DispatchRemainderItem {
+  id: string;
+  barcode: string;
+  routeId: string;
+  routeName: string;
+  basis: string;
+  shelf?: string;
+  status: 'missing' | 'route_mismatch';
+}
+
+export type DispatchRemainder =
+  | { status: 'unavailable' | 'stale' | 'partial'; checkedAt?: string }
+  | { status: 'ready'; revision: number; checkedAt: string; snapshotKey: string;
+      items: readonly DispatchRemainderItem[] };
+
+export interface RemainderConfirmation {
+  snapshotKey: string;
+  reason?: string;
+}
+
 export interface TransferReceipt {
   id: string;
   batchId: string;
   transferredAt: string;
   documents: readonly DocumentReference[];
+  remainderOverride?: { reason: string; revision: number; checkedAt: string;
+    items: readonly DispatchRemainderItem[] };
 }
 
 export interface DispatchView {
@@ -98,11 +120,13 @@ export interface DispatchView {
   blockers: readonly DispatchBlocker[];
   routeDrafts?: readonly RouteManifestDraft[];
   transfer?: TransferReceipt;
+  remainder?: DispatchRemainder;
 }
 
 export type DispatchError =
   | { code: 'BATCH_NOT_FOUND' | 'TRANSFERRED' | 'DOCUMENT_STALE' | 'ATTEMPT_NOT_FOUND'
-    | 'ATTEMPT_FINISHED' | 'STATE_CHANGED' | 'INVALID_FILTER' | 'MANIFEST_FIELDS_INVALID' | 'MANIFEST_COLUMN_INVALID' }
+    | 'ATTEMPT_FINISHED' | 'STATE_CHANGED' | 'INVALID_FILTER' | 'MANIFEST_FIELDS_INVALID' | 'MANIFEST_COLUMN_INVALID'
+    | 'PLAN_UNAVAILABLE' | 'REMAINDER_UNRESOLVED' | 'REMAINDER_CHANGED' }
   | { code: 'NOT_READY'; blockers: readonly DispatchBlocker[] };
 
 export type DispatchResult<T> = { ok: true; value: T } | { ok: false; error: DispatchError };
@@ -130,5 +154,6 @@ export interface DispatchService {
     transfer?: TransferReceipt;
     includedInTransfer: boolean;
   })[]; total: number }>>;
-  transferBatch(batchId: string, expectedDocuments?: readonly DocumentReference[]): Promise<DispatchResult<TransferReceipt>>;
+  transferBatch(batchId: string, expectedDocuments?: readonly DocumentReference[],
+    remainderConfirmation?: RemainderConfirmation): Promise<DispatchResult<TransferReceipt>>;
 }

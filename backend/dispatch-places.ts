@@ -4,7 +4,10 @@ import type { AssemblyState } from './assembly-store.ts';
 import type { ColumnPosition } from './manifest-columns.ts';
 import type { ManifestRouteDestination } from './manifest-route-selection.ts';
 
+import type { DispatchPlanRead } from './dispatch-remainder.ts';
+
 export interface DispatchSettings {
+  dispatchPlan?: (batchId: string) => DispatchPlanRead | undefined;
   models: readonly ContainerModel[];
   directionName(id: string): string;
   origin: string;

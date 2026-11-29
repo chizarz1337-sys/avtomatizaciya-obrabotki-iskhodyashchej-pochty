@@ -25,7 +25,7 @@ export function shipmentReadinessIssue(
   if (shipment.type === 'unverified' && shipment.operatorConfirmation?.readiness !== 'ready') {
     return { code: 'NOT_READY', reason: 'MANUAL_REGISTRATION_UNVERIFIED' };
   }
-  // D-15: подтверждённые оператором поля больше не считаются спором источников.
+  // D-18: подтверждённые оператором поля больше не считаются спором источников.
   const confirmation = shipment.operatorConfirmation;
   const conflicts = resolved?.conflicts.filter(({ field }) => {
     if (field === 'type') return confirmation?.type === undefined;
