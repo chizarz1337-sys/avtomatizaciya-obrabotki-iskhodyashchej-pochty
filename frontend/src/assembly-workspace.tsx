@@ -5,6 +5,7 @@ import type {
   ConfirmPlacementCommand, ContainerOperationResult, ContainerSummary, EditableShipmentFields,
   LookupShipmentResult, OpenContainerCommand, PreparePlacementCommand,
 } from '../../common/assembly.ts';
+import { fitsDirectionAndGroup, projectContainerGross } from '../../backend/container-placement-rules.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { directionName, fieldLabels, formatMass, shipmentError, storageError } from './assembly-display.ts';
 import type { ShipmentDraft } from './assembly-display.ts';
@@ -16,10 +17,17 @@ import { ManualRegistrationForm } from './manual-registration-form.tsx';
 import { ShipmentCardDetails } from './shipment-card-details.tsx';
 import { ThemeSelector } from './theme-selector.tsx';
 import type { BatchView } from './batch-panel.tsx';
-import { containerError, modelOptionLabel, openingsForShipment } from './container-controls.tsx';
+import { containerError, modelOptionLabel, openingsForShipment, shipmentGroup } from './container-controls.tsx';
 
 type Card = Extract<LookupShipmentResult, { ok: true }>['value'];
-type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number; focusConfirm: boolean };
+type PlacementChoice = { container: ContainerSummary; projectedGrossWeightGrams: number };
+type Offer = {
+  command: ConfirmPlacementCommand;
+  choices: readonly PlacementChoice[];
+  recommendedId: string;
+  choicesUnavailable: boolean;
+  focusResult: boolean;
+};
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
 const service = createBrowserDemoAssemblyService(undefined, true, true);
 const batchQuery = { batchId: demoAssembly.batchId };
@@ -62,7 +70,7 @@ export function AssemblyWorkspace() {
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
   const fields = useRef<Partial<Record<keyof EditableShipmentFields, HTMLInputElement>>>({});
-  const confirmButton = useRef<HTMLButtonElement>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
   const requestId = useRef(0);
   const batchRequestId = useRef(0);
   const writing = useRef(false);
@@ -93,7 +101,7 @@ export function AssemblyWorkspace() {
       fields.current[target]?.focus();
     }
   }, [card]);
-  useEffect(() => { if (offer?.focusConfirm && !busy) confirmButton.current?.focus(); }, [offer, busy]);
+  useEffect(() => { if (offer?.focusResult && !busy) resultHeading.current?.focus(); }, [offer, busy]);
 
   const fail = (text: string) => setNotice({ tone: 'error', text });
 
@@ -188,7 +196,7 @@ export function AssemblyWorkspace() {
     }
   }
 
-  async function propose(command: PreparePlacementCommand, id: number, currentCard: Card | undefined, focusConfirm = true) {
+  async function propose(command: PreparePlacementCommand, id: number, currentCard: Card | undefined, focusResult = true) {
     const result = await service.preparePlacement(command);
     if (id !== requestId.current) return false;
     setOverflow(undefined);
@@ -201,8 +209,22 @@ export function AssemblyWorkspace() {
         || result.error.code === 'NOT_READY')) await reloadCard(currentCard, id);
       return false;
     }
-    const { container, projectedGrossWeightGrams } = result.value;
-    setOffer({ container, projectedGrossWeightGrams, focusConfirm,
+    const recommended = result.value;
+    const { container } = recommended;
+    const current = await service.getBatch({ batchId: command.batchId }).catch(() => undefined);
+    if (id !== requestId.current) return false;
+
+    const group = shipmentGroup(command.verified.kind.trim());
+    const choices: PlacementChoice[] = [recommended];
+    if (current?.ok && group) {
+      for (const candidate of current.value.containers) {
+        if (candidate.id === container.id || candidate.status !== 'open'
+          || !fitsDirectionAndGroup(candidate, container.directionId, group)) continue;
+        const { grossWeightGrams, fits } = projectContainerGross(candidate, command.verified.weightGrams);
+        if (fits) choices.push({ container: candidate, projectedGrossWeightGrams: grossWeightGrams });
+      }
+    }
+    setOffer({ choices, recommendedId: container.id, choicesUnavailable: !current?.ok, focusResult,
       command: { ...command, containerId: container.id, containerRevision: container.revision } });
     return true;
   }
@@ -302,6 +324,7 @@ export function AssemblyWorkspace() {
     }
   }
 
+  const selectedChoice = offer?.choices.find(({ container }) => container.id === offer.command.containerId);
   const openings = overflow ? openingsForShipment(overflow.verified) : [];
   const opening = openings.find(({ modelId }) => modelId === overflowModel) ?? openings[0];
   const scanLocked = busy === 'confirm' || busy === 'container' || busy === 'registration';
@@ -355,7 +378,9 @@ export function AssemblyWorkspace() {
             {card && (
               <div className="details">
                 <ShipmentCardDetails card={card} draftPostalCode={draft.destinationPostalCode} />
-                <form onSubmit={prepare}>
+                <form onSubmit={prepare} onInvalid={() => {
+                  fail('Проверьте выделенные поля, затем подберите ёмкость.');
+                }}>
                   <fieldset disabled={busy !== undefined || card.shipment.type === 'unverified'}>
                     <div className="fields">
                       {editableFields.map((field) => (
@@ -391,12 +416,34 @@ export function AssemblyWorkspace() {
                 )}>Открыть подходящую ёмкость</button>
               </div>
             )}
-            {offer && (
-              <div className="offer">
-                <h3>Ёмкость для вложения</h3>
-                <p role="status">{directionName(offer.container.directionId)} · <span className="barcode">{offer.container.id}</span></p>
-                <p>Масса после вложения: <strong>{formatMass(offer.projectedGrossWeightGrams)}</strong></p>
-                <button ref={confirmButton} type="button" disabled={busy !== undefined} onClick={() => void confirm()}>
+            {offer && selectedChoice && (
+              <div className="offer notice info">
+                <h3 ref={resultHeading} tabIndex={-1}>Ёмкость для вложения</h3>
+                <p role="status">{directionName(selectedChoice.container.directionId)}
+                  {' · '}<span className="barcode">{selectedChoice.container.id}</span>
+                  {' · Брутто после вложения: '}<strong>{formatMass(selectedChoice.projectedGrossWeightGrams)}</strong>
+                </p>
+                {offer.choices.length > 1 && <div>
+                  <label htmlFor="placement-container">Выбрать ёмкость</label>
+                  <select id="placement-container" value={selectedChoice.container.id} disabled={busy !== undefined} onChange={(event) => {
+                    const choice = offer.choices.find(({ container }) => container.id === event.target.value);
+                    if (!choice) return;
+                    setOffer({ ...offer, focusResult: false, command: { ...offer.command,
+                      containerId: choice.container.id, containerRevision: choice.container.revision } });
+                  }}>
+                    {offer.choices.map(({ container, projectedGrossWeightGrams }) => (
+                      <option key={container.id} value={container.id}>
+                        {container.id} · {formatMass(projectedGrossWeightGrams)}
+                        {container.id === offer.recommendedId ? ' · рекомендована' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>}
+                {!offer.choicesUnavailable && offer.choices.length === 1 && (
+                  <p>Доступна одна ёмкость. Другую можно открыть в рабочей партии.</p>
+                )}
+                {offer.choicesUnavailable && <p>Список других ёмкостей недоступен. Можно повторить подбор.</p>}
+                <button type="button" disabled={busy !== undefined} onClick={() => void confirm()}>
                   {busy === 'confirm' ? 'Сохраняем…' : 'Подтвердить вложение'}
                 </button>
               </div>
