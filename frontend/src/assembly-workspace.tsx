@@ -55,7 +55,15 @@ function verifiedFromLookup(card: Card): EditableShipmentFields | undefined {
   return { kind, destinationPostalCode, weightGrams };
 }
 
+const screenTitles = {
+  assembly: 'Сборка партии',
+  batch: 'Рабочая партия',
+  documents: 'Документы партии',
+  archive: 'Архив документов',
+} as const;
+
 export function AssemblyWorkspace() {
+  const [activeScreen, setActiveScreen] = useState<'assembly' | 'batch' | 'documents' | 'archive'>('assembly');
   const [barcode, setBarcode] = useState('');
   const [card, setCard] = useState<Card>();
   const [unknownBarcode, setUnknownBarcode] = useState<string>();
@@ -390,10 +398,14 @@ export function AssemblyWorkspace() {
           Исходящая почта
         </a>
         <nav className="main-nav" aria-label="Разделы рабочего места">
-          <a href="#intake-title" aria-current="location">Сборка</a>
-          <a href="#batch-title">Партия</a>
-          {batch.kind === 'ready' && <a href="#documents-title">Документы</a>}
-          <a href="#archive-title">Архив</a>
+          {([
+            ['assembly', 'Сборка'], ['batch', 'Партия'],
+            ['documents', 'Документы'], ['archive', 'Архив'],
+          ] as const).map(([screen, label]) => (
+            <button key={screen} type="button" aria-controls={`screen-${screen}`}
+              aria-current={activeScreen === screen ? 'page' : undefined}
+              onClick={() => setActiveScreen(screen)}>{label}</button>
+          ))}
         </nav>
         <div className="topbar-tools">
           <span className="demo-label"><span className="demo-dot" aria-hidden="true" />Демо · вымышленные данные</span>
@@ -404,12 +416,11 @@ export function AssemblyWorkspace() {
         <div className="page-head">
           <nav className="breadcrumbs" aria-label="Путь">
             <span>Рабочее место</span><span aria-hidden="true">/</span>
-            <span aria-current="page">Сборка партии</span>
+            <span aria-current="page">{screenTitles[activeScreen]}</span>
           </nav>
-          <h1>Сборка партии</h1>
-          <p className="page-lead">Проверка отправления, подбор ёмкости и подготовка документов к вывозу.</p>
+          <h1>{screenTitles[activeScreen]}</h1>
         </div>
-        <div className="workspace">
+        <div id="screen-assembly" className="workspace" hidden={activeScreen !== 'assembly'}>
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
             <form className="scan-form" onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
@@ -532,10 +543,13 @@ export function AssemblyWorkspace() {
               </div>
             )}
           </section>
+        </div>
+        <div id="screen-batch" className="screen-batch" hidden={activeScreen !== 'batch'}>
           <BatchPanel view={batch} refresh={() => void refreshBatch()} disabled={busy !== undefined}
             notice={batchNotice} service={service} run={(action, success) => void runContainerAction(action, success)}
             onOpen={openContainer} />
         </div>
+        <div id="screen-documents" className="screen-documents" hidden={activeScreen !== 'documents'}>
         {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
           routeEdits={routeEdits} onRouteEdit={(routeId, edited) => {
             setRouteEdits((current) => {
@@ -545,7 +559,7 @@ export function AssemblyWorkspace() {
               return next;
             });
           }}
-          disabled={busy !== undefined} onLookup={(input) => void findShipment(input)} onCorrected={() => void refreshBatch()}
+          disabled={busy !== undefined} onLookup={(input) => { setActiveScreen('assembly'); void findShipment(input); }} onCorrected={() => void refreshBatch()}
           onDocumentsChanged={() => setArchiveRevision((revision) => revision + 1)} onTransferred={() => {
             setRouteEdits({});
             setArchiveRevision((revision) => revision + 1);
@@ -553,7 +567,11 @@ export function AssemblyWorkspace() {
             setOverflow(undefined);
             void refreshBatch();
           }} />}
-        <ArchivePanel service={service} revision={archiveRevision} />
+        {batch.kind !== 'ready' && <p role="status">Загрузите рабочую партию, чтобы открыть документы.</p>}
+        </div>
+        <div id="screen-archive" className="screen-archive" hidden={activeScreen !== 'archive'}>
+          <ArchivePanel service={service} revision={archiveRevision} />
+        </div>
       </main>
     </>
   );
