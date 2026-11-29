@@ -1,6 +1,6 @@
 import type { DispatchDocument } from '../../common/documents.ts';
 import { formatOfficeTime } from './office-time.ts';
-import { encodeCode128B } from '../../backend/code128.ts';
+import { Barcode } from './code128-view.tsx';
 
 const categoryLabels: Record<string, string> = {
   collective: 'Сборная', insured: 'Страховая', registered: 'Заказная', simple: 'Простая',
@@ -10,22 +10,6 @@ const categoryLabels: Record<string, string> = {
 const markLabels: Record<string, string> = {
   'first-class': 'Первого класса', government: 'Правительственная', international: 'Международная',
 };
-
-function LabelBarcode({ value }: { value: string }) {
-  const code = encodeCode128B(value);
-  if (!code.ok) return <p className="notice error" role="alert">Линейный код не сформирован: {
-    code.code === 'EMPTY_VALUE' ? 'пустой номер' : `символ «${code.character}» вне Code128`}</p>;
-  let x = 0;
-  const bars = code.widths.map((width, index) => {
-    const bar = index % 2 === 0 ? { x, width } : null;
-    x += width;
-    return bar;
-  }).filter((bar): bar is { x: number; width: number } => bar !== null);
-  return <svg className="label-code" viewBox={`0 0 ${x} 30`} preserveAspectRatio="none"
-    role="img" aria-label={`Штриховой код ШИ ${value}`}>
-    {bars.map((bar, index) => <rect key={index} x={bar.x} width={bar.width} height="30" fill="currentColor" />)}
-  </svg>;
-}
 
 export function ContainerLabel({ document }: { document: Extract<DispatchDocument, { kind: 'label' }> }) {
   const { place } = document;
@@ -47,7 +31,7 @@ export function ContainerLabel({ document }: { document: Extract<DispatchDocumen
     </dl>
     <p className="label-code-block">
       ёмкость № (ШИ ёмкости) <strong className="barcode">{place.containerId}</strong>
-      <LabelBarcode value={place.containerId} />
+      <Barcode value={place.containerId} caption="ШИ ёмкости" />
     </p>
     <footer>{document.origin} · {formatOfficeTime(document.createdAt)}<br />
       Учебный образец · версия {document.version}</footer>

@@ -4,6 +4,7 @@ import { RelatedManifestPreview } from './related-manifest-preview.tsx';
 import { formatOfficeTime } from './office-time.ts';
 import { formatManifestWeight } from '../../backend/manifest-weights.ts';
 import { numberWords } from './number-words.ts';
+import { Barcode } from './code128-view.tsx';
 const kilograms = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
 const categoryColumns: readonly { column: number; title: string }[] = [
@@ -54,6 +55,7 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
         <p className="manifest-form-code">ф. 23-а</p>
         <h3>НАКЛАДНАЯ ф. 23-а</h3>
         <p>№ <span className="barcode">{document.id}</span></p>
+        <div className="manifest-code"><Barcode value={document.id} caption="Номер накладной" /></div>
         <p>{formatOfficeTime(document.createdAt)}</p>
       </header>
       {details && <p>К обмену: коробок — {details.exchangeBoxes}, мешков — {details.exchangeBags}</p>}
