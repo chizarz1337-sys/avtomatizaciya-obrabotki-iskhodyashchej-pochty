@@ -52,6 +52,10 @@ export const demoAssembly = {
   directions: [
     { id: 'demo-north', name: 'Учебное направление Север', postalCode: '000101', routeId: 'north-route', exchangePointId: 'north-ops' },
     { id: 'demo-south', name: 'Учебное направление Юг', postalCode: '000201', routeId: 'south-route', exchangePointId: 'south-ops' },
+    // Индексы — середина реальных широких интервалов плана telegram 494269 (301000 ∈ 214000..416550,
+    // 190150 ∈ 187000..200996). Сам план остаётся локальным по D-02; здесь только синтетические значения.
+    { id: 'demo-east', name: 'Учебное направление Восток', postalCode: '301000', routeId: 'east-route', exchangePointId: 'east-ops' },
+    { id: 'demo-west', name: 'Учебное направление Запад', postalCode: '190150', routeId: 'west-route', exchangePointId: 'west-ops' },
   ],
   groupsByKind: {
     Письмо: 'ПК', Посылка: 'ПО',
@@ -150,6 +154,24 @@ export const demoAssembly = {
       type: 'accepted',
       sources: ['registration'],
       fields: { kind: 'Бандероль', destinationPostalCode: '000101', weightGrams: 120 },
+      storageEndsAt: '2026-11-26T18:00:00+03:00',
+    },
+    {
+      id: 'demo-east-parcel',
+      barcode: 'I000000000014',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Посылка', destinationPostalCode: '301000', weightGrams: 640 },
+      storageEndsAt: '2026-11-26T18:00:00+03:00',
+    },
+    {
+      id: 'demo-west-letter',
+      barcode: 'I000000000015',
+      revision: 1,
+      type: 'accepted',
+      sources: ['registration'],
+      fields: { kind: 'Письмо 1-го класса', destinationPostalCode: '190150', weightGrams: 90 },
       storageEndsAt: '2026-11-26T18:00:00+03:00',
     },
   ] satisfies readonly ShipmentCard[],
