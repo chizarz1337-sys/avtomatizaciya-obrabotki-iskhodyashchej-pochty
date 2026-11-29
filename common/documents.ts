@@ -16,6 +16,8 @@ export interface DocumentPlace {
   // Старые снимки могут не содержать эти поля.
   category?: string;
   marks?: readonly string[];
+  // Ненулевые канонические виды вложений — вход классификации по содержимому (D-22).
+  kinds?: readonly string[];
 }
 
 interface DocumentHeader {

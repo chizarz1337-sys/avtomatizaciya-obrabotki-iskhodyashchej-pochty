@@ -19,9 +19,15 @@ export interface DispatchSettings {
 
 export function collectPlaces(state: AssemblyState, batchId: string, settings: DispatchSettings) {
   const counts = new Map<string, number>();
+  const kinds = new Map<string, Set<string>>();
   for (const placement of state.placements) {
     if (placement.batchId !== batchId) continue;
     counts.set(placement.containerId, (counts.get(placement.containerId) ?? 0) + 1);
+    if (placement.kind) {
+      const group = kinds.get(placement.containerId) ?? new Set<string>();
+      group.add(placement.kind);
+      kinds.set(placement.containerId, group);
+    }
   }
   const containers = state.containers.filter((container) => container.batchId === batchId && counts.has(container.id));
   const open = containers.filter(({ status }) => status === 'open').map(({ id }) => id);
@@ -41,6 +47,7 @@ export function collectPlaces(state: AssemblyState, batchId: string, settings: D
         shipmentCount: counts.get(container.id) ?? 0,
         tareNumber: container.tareNumber,
         sealNumber: container.sealNumber,
+        ...(kinds.has(container.id) ? { kinds: [...(kinds.get(container.id) ?? [])].sort() } : {}),
       };
       const position = settings.manifest?.classify(place);
       return position?.kind === 'container' && position.category

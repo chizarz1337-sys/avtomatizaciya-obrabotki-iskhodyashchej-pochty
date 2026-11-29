@@ -67,6 +67,8 @@ export interface Placement {
   shipmentId: string;
   containerId: string;
   batchId: string;
+  // Вид вложения для классификации ёмкости по содержимому. В старых записях может отсутствовать.
+  kind?: string;
 }
 
 export interface BatchSummary {

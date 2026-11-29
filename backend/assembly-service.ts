@@ -284,7 +284,8 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
 
         const container = { ...current, grossWeightGrams, revision: current.revision + 1 };
         const shipment = { ...input.shipment, fields: input.fields, revision: input.shipment.revision + 1 };
-        const placement: Placement = { shipmentId: shipment.id, containerId: container.id, batchId: command.batchId };
+        const placement: Placement = { shipmentId: shipment.id, containerId: container.id, batchId: command.batchId,
+          kind: input.fields.kind };
         return {
           result: { ok: true, value: { placement, container } },
           nextState: {
