@@ -20,7 +20,7 @@ import { containerError, modelOptionLabel, openingsForShipment } from './contain
 type Card = Extract<LookupShipmentResult, { ok: true }>['value'];
 type Offer = { command: ConfirmPlacementCommand; container: ContainerSummary; projectedGrossWeightGrams: number; focusConfirm: boolean };
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
-const service = createBrowserDemoAssemblyService(undefined, true);
+const service = createBrowserDemoAssemblyService(undefined, true, true);
 const batchQuery = { batchId: demoAssembly.batchId };
 const editableFields: ReadonlyArray<keyof EditableShipmentFields> = ['kind', 'destinationPostalCode', 'weightGrams'];
 
@@ -117,11 +117,11 @@ export function AssemblyWorkspace() {
     return fresh.value;
   }
 
-  async function findShipment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function findShipment(input: string) {
     if (writing.current) return;
     const id = ++requestId.current;
     setBusy('lookup');
+    setBarcode(input);
     setCard(undefined);
     setUnknownBarcode(undefined);
     setRegistrationOpen(false);
@@ -129,7 +129,7 @@ export function AssemblyWorkspace() {
     setOverflow(undefined);
     setNotice(undefined);
     try {
-      const result = await service.lookupShipment({ barcode });
+      const result = await service.lookupShipment({ barcode: input });
       if (id !== requestId.current) return;
       if (!result.ok) {
         if (result.error.code === 'SHIPMENT_NOT_FOUND') {
@@ -320,7 +320,7 @@ export function AssemblyWorkspace() {
         <div className="workspace">
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
-            <form className="scan-form" onSubmit={findShipment}>
+            <form className="scan-form" onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
               <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
               <div className="scan-row">
                 <input id="barcode" ref={scanInput} className="barcode" value={barcode} autoFocus required
@@ -405,7 +405,7 @@ export function AssemblyWorkspace() {
             onOpen={openContainer} />
         </div>
         {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
-          disabled={busy !== undefined} onCorrected={() => void refreshBatch()}
+          disabled={busy !== undefined} onLookup={(input) => void findShipment(input)} onCorrected={() => void refreshBatch()}
           onDocumentsChanged={() => setArchiveRevision((revision) => revision + 1)} onTransferred={() => {
             setArchiveRevision((revision) => revision + 1);
             setOffer(undefined);
