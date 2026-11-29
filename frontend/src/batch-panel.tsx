@@ -1,6 +1,7 @@
 import type { AssemblyService, BatchSnapshot, OpenContainerCommand } from '../../common/assembly.ts';
 import { demoContainerModels } from '../../common/assembly.fixtures.ts';
 import { directionName, formatMass, formatPercent } from './assembly-display.ts';
+import { deriveBatchFlow } from './shipment-status.ts';
 import { ConfirmedForwardingIndex } from './shipment-card-details.tsx';
 import { CloseContainerForm, EditContainerForm, OpenContainerForm, PlacementControls } from './container-controls.tsx';
 import type { RunContainerAction } from './container-controls.tsx';
@@ -28,6 +29,13 @@ export function BatchPanel({ view, refresh, disabled, notice, service, run, onOp
       {view.kind === 'ready' && (
         <>
           <p className="muted">{view.batch.id} · {view.batch.status === 'open' ? 'Открыта' : 'Закрыта'}</p>
+          {(() => {
+            const flow = deriveBatchFlow(view.batch);
+            return <>
+              <p className="muted">{flow.summary}</p>
+              <p className="status-flow" role="status"><span className="status-hint">{flow.hint}</span></p>
+            </>;
+          })()}
           {view.batch.status === 'open' && <OpenContainerForm disabled={disabled} onOpen={onOpen} />}
           {!view.batch.containers.length && <p>В партии пока нет ёмкостей.</p>}
           <div className="containers">

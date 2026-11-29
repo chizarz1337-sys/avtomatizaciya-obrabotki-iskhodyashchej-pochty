@@ -4,6 +4,7 @@ import { formatMass, storageError } from './assembly-display.ts';
 import { DispatchRemainderPanel } from './dispatch-remainder-panel.tsx';
 import { DocumentPreview } from './document-preview.tsx';
 import { RouteManifestForm } from './route-manifest-form.tsx';
+import { deriveDocumentsAction } from './shipment-status.ts';
 import type { RouteFormDraft } from './route-manifest-form.tsx';
 
 import { blockerMessage, documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
@@ -154,6 +155,9 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
           }
         })}>{view?.routeDrafts ? 'Сформировать ярлыки' : 'Сформировать документы'}</button>
       </div>
+      {view && !transferred && <p className="status-flow" role="status">
+        <span className="status-hint">Следующий шаг: {deriveDocumentsAction(view)}</span>
+      </p>}
       {status && <p role={status.error ? 'alert' : 'status'} className={`notice ${status.error ? 'error' : 'info'}`}>{status.message}</p>}
       {!view && <button type="button" disabled={locked} onClick={() => void run(refresh)}>Обновить документы</button>}
       {view && !view.records.length && <p>Сформируйте ярлыки после закрытия ёмкостей.</p>}

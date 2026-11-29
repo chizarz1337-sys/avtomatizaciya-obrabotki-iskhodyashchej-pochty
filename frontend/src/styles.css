@@ -125,6 +125,11 @@ fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
 .container-card { padding: 1rem; background: var(--card); border: 1px solid var(--card-line); border-radius: 0.75rem; }
 .container-card .barcode { font-size: 0.875rem; }
 .status { font-size: 0.8rem; white-space: nowrap; color: var(--accent); }
+.status-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.6rem; font-size: 0.85rem; }
+.status-flow > span { border: 1px solid var(--card-line); border-radius: 999px; padding: 0.1rem 0.6rem; color: var(--muted); }
+.status-flow > span.done { border-color: var(--accent); color: var(--accent); }
+.status-flow > span.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 650; }
+.status-flow > .status-hint { border: 0; padding: 0; color: var(--text); font-weight: 600; }
 .mass-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; font-size: 0.875rem; }
 progress { display: block; width: 100%; margin-block: 0.4rem 0.5rem; accent-color: var(--progress); }
 summary { width: fit-content; font-size: 0.9rem; cursor: pointer; }

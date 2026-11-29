@@ -16,6 +16,7 @@ import { ArchivePanel } from './archive-panel.tsx';
 import { ManualRegistrationForm } from './manual-registration-form.tsx';
 import { ShipmentCardDetails } from './shipment-card-details.tsx';
 import { ShipmentDataDialog } from './shipment-data-dialog.tsx';
+import { deriveShipmentStatus, shipmentSteps } from './shipment-status.ts';
 import { ThemeSelector } from './theme-selector.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment, shipmentGroup } from './container-controls.tsx';
@@ -369,6 +370,9 @@ export function AssemblyWorkspace() {
   const scanLocked = busy === 'confirm' || busy === 'container' || busy === 'registration';
   const openContainer = (input: Omit<OpenContainerCommand, 'batchId'>) =>
     void runContainerAction(() => service.openContainer({ ...batchQuery, ...input }), 'Новая ёмкость открыта.');
+  const shipmentStatus = card && deriveShipmentStatus({
+    card, batch: batch.kind === 'ready' ? batch.batch : undefined, offerOpen: Boolean(offer),
+  });
 
   return (
     <>
@@ -416,6 +420,13 @@ export function AssemblyWorkspace() {
             </>}
             {card && (
               <div className="details">
+                {shipmentStatus && <p className="status-flow" role="status">
+                  {shipmentSteps.map((label, index) => <span key={label}
+                    className={index < shipmentStatus.step ? 'done' : index === shipmentStatus.step ? 'active' : undefined}>
+                    {label}
+                  </span>)}
+                  <span className="status-hint">{shipmentStatus.hint}</span>
+                </p>}
                 <ShipmentCardDetails card={card} draftPostalCode={draft.destinationPostalCode} />
                 <div className="container-actions">
                   <button type="button" className="secondary" disabled={busy !== undefined}
