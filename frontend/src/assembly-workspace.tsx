@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { createBrowserDemoAssemblyService } from '../../backend/demo-assembly.ts';
 import type {
   ConfirmPlacementCommand, ContainerOperationResult, ContainerSummary, EditableShipmentFields,
-  LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PreparePlacementCommand,
+  LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PlacementError, PreparePlacementCommand,
 } from '../../common/assembly.ts';
 import { fitsDirectionAndGroup, projectContainerGross } from '../../backend/container-placement-rules.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
@@ -44,6 +44,10 @@ function placementCommand(card: Card, verified: EditableShipmentFields): Prepare
   const { id, revision, incomingOperation } = card.shipment;
   return { ...batchQuery, shipmentId: id, shipmentRevision: revision,
     incomingOperation: incomingOperation ?? undefined, verified };
+}
+
+function needsOpenContainer(error: PlacementError) {
+  return error.code === 'NO_COMPATIBLE_CONTAINER' || error.code === 'CAPACITY_EXCEEDED';
 }
 
 function verifiedFromLookup(card: Card): EditableShipmentFields | undefined {
@@ -251,10 +255,16 @@ export function AssemblyWorkspace() {
     if (id !== requestId.current) return false;
     setOverflow(undefined);
     if (!result.ok) {
-      const needsContainer = result.error.code === 'CAPACITY_EXCEEDED' || result.error.code === 'NO_COMPATIBLE_CONTAINER';
-      if (needsContainer) setOverflow(command);
-      fail(shipmentError(result.error) + (needsContainer && !openingsForShipment(command.verified).length
-        ? ' Ни одна учебная модель не вмещает отправление. Проверьте массу.' : ''));
+      if (needsOpenContainer(result.error)) {
+        const models = openingsForShipment(command.verified);
+        setOverflowModel('');
+        setOverflow(command);
+        fail(shipmentError(result.error) + (models.length
+          ? ' Откройте подходящую ёмкость для этого отправления.'
+          : ' Ни одна учебная модель не подходит для этой группы и массы. Проверьте данные отправления.'));
+      } else {
+        fail(shipmentError(result.error));
+      }
       if (currentCard && (result.error.code === 'STATE_CHANGED' || result.error.code === 'SOURCE_CONFLICT'
         || result.error.code === 'NOT_READY')) await reloadCard(currentCard, id);
       return false;
@@ -315,13 +325,14 @@ export function AssemblyWorkspace() {
       } else {
         setOffer(undefined);
         fail(shipmentError(result.error));
-        if (result.error.code === 'STATE_CHANGED') {
-          const fresh = await reloadCard(card, id);
+        const containerChanged = result.error.code === 'STATE_CHANGED' && result.error.entity === 'container';
+        if (containerChanged || needsOpenContainer(result.error)) {
           void refreshBatch();
-          if (result.error.entity === 'container' && fresh?.shipment.revision === card.shipment.revision && await propose(offer.command, id, fresh, false)) {
-            scanInput.current?.focus();
-            setNotice({ tone: 'info', text: 'Предложение обновлено. Проверьте ёмкость перед подтверждением.' });
+          if (await propose(offer.command, id, card)) {
+            setNotice({ tone: 'info', text: 'Предложение обновлено. Проверьте ёмкость и подтвердите вложение.' });
           }
+        } else if (result.error.code === 'STATE_CHANGED') {
+          await reloadCard(card, id);
         }
         if (result.error.code === 'SOURCE_CONFLICT' || result.error.code === 'NOT_READY') await reloadCard(card, id);
         if (result.error.code === 'ALREADY_PLACED') void refreshBatch();
@@ -446,6 +457,53 @@ export function AssemblyWorkspace() {
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
             {busy === 'prepare' && <p role="status">Подбираем ёмкость…</p>}
             {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
+            {opening && overflow && (
+              <div className="offer">
+                <h3>Открытие ёмкости для отправления</h3>
+                <p>{directionName(opening.directionId)} · {opening.group}</p>
+                <label>Подходящая модель тары
+                  <select value={opening.modelId} disabled={busy !== undefined} onChange={(event) => setOverflowModel(event.target.value)}>
+                    {openings.map(({ modelId }) => <option key={modelId} value={modelId}>{modelOptionLabel(modelId)}</option>)}
+                  </select>
+                </label>
+                <button type="button" disabled={busy !== undefined} onClick={() => void runContainerAction(
+                  () => service.openContainer({ ...batchQuery, ...opening }), 'Новая ёмкость открыта.', overflow,
+                )}>Открыть подходящую ёмкость</button>
+              </div>
+            )}
+            {offer && selectedChoice && (
+              <div className="offer notice info">
+                <h3 ref={resultHeading} tabIndex={-1}>Ёмкость для вложения</h3>
+                <p>ШИ отправления <span className="barcode">{barcode}</span></p>
+                <p role="status">{directionName(selectedChoice.container.directionId)}
+                  {' · '}<span className="barcode">{selectedChoice.container.id}</span>
+                  {' · Брутто после вложения: '}<strong>{formatMass(selectedChoice.projectedGrossWeightGrams)}</strong>
+                </p>
+                {offer.choices.length > 1 && <div>
+                  <label htmlFor="placement-container">Выбрать ёмкость</label>
+                  <select id="placement-container" value={selectedChoice.container.id} disabled={busy !== undefined} onChange={(event) => {
+                    const choice = offer.choices.find(({ container }) => container.id === event.target.value);
+                    if (!choice) return;
+                    setOffer({ ...offer, focusResult: false, command: { ...offer.command,
+                      containerId: choice.container.id, containerRevision: choice.container.revision } });
+                  }}>
+                    {offer.choices.map(({ container, projectedGrossWeightGrams }) => (
+                      <option key={container.id} value={container.id}>
+                        {container.id} · {formatMass(projectedGrossWeightGrams)}
+                        {container.id === offer.recommendedId ? ' · рекомендована' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>}
+                {!offer.choicesUnavailable && offer.choices.length === 1 && (
+                  <p>Доступна одна ёмкость. Другую можно открыть в рабочей партии.</p>
+                )}
+                {offer.choicesUnavailable && <p>Список других ёмкостей недоступен. Можно повторить подбор.</p>}
+                <button type="button" disabled={busy !== undefined} onClick={() => void confirm()}>
+                  {busy === 'confirm' ? 'Сохраняем…' : 'Подтвердить вложение'}
+                </button>
+              </div>
+            )}
             {unknownBarcode && <>
               <div hidden={!registrationOpen}>
                 <ManualRegistrationForm key={unknownBarcode} busy={busy === 'registration'}
@@ -495,51 +553,6 @@ export function AssemblyWorkspace() {
                     <button>{busy === 'prepare' ? 'Подбираем…' : 'Подобрать ёмкость'}</button>
                   </fieldset>
                 </form>
-              </div>
-            )}
-            {opening && overflow && (
-              <div className="offer">
-                <p>{directionName(opening.directionId)} · {opening.group}</p>
-                <label>Подходящая модель тары
-                  <select value={opening.modelId} disabled={busy !== undefined} onChange={(event) => setOverflowModel(event.target.value)}>
-                    {openings.map(({ modelId }) => <option key={modelId} value={modelId}>{modelOptionLabel(modelId)}</option>)}
-                  </select>
-                </label>
-                <button type="button" disabled={busy !== undefined} onClick={() => void runContainerAction(
-                  () => service.openContainer({ ...batchQuery, ...opening }), 'Новая ёмкость открыта.', overflow,
-                )}>Открыть подходящую ёмкость</button>
-              </div>
-            )}
-            {offer && selectedChoice && (
-              <div className="offer notice info">
-                <h3 ref={resultHeading} tabIndex={-1}>Ёмкость для вложения</h3>
-                <p role="status">{directionName(selectedChoice.container.directionId)}
-                  {' · '}<span className="barcode">{selectedChoice.container.id}</span>
-                  {' · Брутто после вложения: '}<strong>{formatMass(selectedChoice.projectedGrossWeightGrams)}</strong>
-                </p>
-                {offer.choices.length > 1 && <div>
-                  <label htmlFor="placement-container">Выбрать ёмкость</label>
-                  <select id="placement-container" value={selectedChoice.container.id} disabled={busy !== undefined} onChange={(event) => {
-                    const choice = offer.choices.find(({ container }) => container.id === event.target.value);
-                    if (!choice) return;
-                    setOffer({ ...offer, focusResult: false, command: { ...offer.command,
-                      containerId: choice.container.id, containerRevision: choice.container.revision } });
-                  }}>
-                    {offer.choices.map(({ container, projectedGrossWeightGrams }) => (
-                      <option key={container.id} value={container.id}>
-                        {container.id} · {formatMass(projectedGrossWeightGrams)}
-                        {container.id === offer.recommendedId ? ' · рекомендована' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>}
-                {!offer.choicesUnavailable && offer.choices.length === 1 && (
-                  <p>Доступна одна ёмкость. Другую можно открыть в рабочей партии.</p>
-                )}
-                {offer.choicesUnavailable && <p>Список других ёмкостей недоступен. Можно повторить подбор.</p>}
-                <button type="button" disabled={busy !== undefined} onClick={() => void confirm()}>
-                  {busy === 'confirm' ? 'Сохраняем…' : 'Подтвердить вложение'}
-                </button>
               </div>
             )}
           </section>
