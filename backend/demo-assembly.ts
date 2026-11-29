@@ -6,6 +6,7 @@ import type { AssemblyState, AssemblyStore } from './assembly-store.ts';
 import { createIndexedDbAssemblyStore } from './indexeddb-assembly-store.ts';
 import type { IndexedDbAssemblyOptions } from './indexeddb-assembly-store.ts';
 import { createMockShipmentProvider } from './shipment-sources.ts';
+import { readDemoDispatchPlan } from './demo-dispatch-plan.ts';
 import { syntheticImportShipments } from './import/shipment-import.fixtures.ts';
 
 const readinessExamples = [
@@ -36,7 +37,7 @@ export function createDemoAssemblyState(): AssemblyState {
   });
 }
 
-export function createDemoAssemblyService(store: AssemblyStore = createMemoryAssemblyStore(createDemoAssemblyState()), routeManifests = false) {
+export function createDemoAssemblyService(store: AssemblyStore = createMemoryAssemblyStore(createDemoAssemblyState()), routeManifests = false, withDispatchPlan = false) {
   const sources: readonly SourceShipment['source'][] = ['registration', 'incoming'];
   const providers = sources.map((source) => {
     const records: SourceShipment[] = demoAssembly.shipments
@@ -65,6 +66,7 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
       models: demoContainerModels,
       directionName: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.name ?? id,
       origin: 'Учебное ОПС 000001',
+      ...(withDispatchPlan ? { dispatchPlan: readDemoDispatchPlan } : {}),
       ...(routeManifests ? { manifest: {
         destinations: new Map(demoAssembly.directions.map(({ id, routeId, exchangePointId }) => [id, { routeId, exchangePointId }])),
         classify: (place) => ({ kind: 'container' as const, ems: false,
@@ -77,6 +79,6 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
   });
 }
 
-export function createBrowserDemoAssemblyService(options?: IndexedDbAssemblyOptions, routeManifests = false) {
-  return createDemoAssemblyService(createIndexedDbAssemblyStore(createDemoAssemblyState(), options), routeManifests);
+export function createBrowserDemoAssemblyService(options?: IndexedDbAssemblyOptions, routeManifests = false, withDispatchPlan = false) {
+  return createDemoAssemblyService(createIndexedDbAssemblyStore(createDemoAssemblyState(), options), routeManifests, withDispatchPlan);
 }

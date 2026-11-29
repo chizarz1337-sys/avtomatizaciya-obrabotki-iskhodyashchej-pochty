@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DispatchService, DispatchView, DocumentReference, DocumentRecord, PrintOutcome, SaveRouteManifestCommand } from '../../common/documents.ts';
+import type { DispatchService, DispatchView, DocumentReference, DocumentRecord, PrintOutcome, RemainderConfirmation, SaveRouteManifestCommand } from '../../common/documents.ts';
 import { formatMass, storageError } from './assembly-display.ts';
+import { DispatchRemainderPanel } from './dispatch-remainder-panel.tsx';
 import { DocumentPreview } from './document-preview.tsx';
 import { RouteManifestForm } from './route-manifest-form.tsx';
 
 import { blockerMessage, documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
 
-export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTransferred, onDocumentsChanged }: {
+export function DocumentsPanel({ batchId, service, disabled, onLookup, onCorrected, onTransferred, onDocumentsChanged }: {
   batchId: string;
   service: DispatchService;
   disabled: boolean;
+  onLookup: (barcode: string) => void;
   onCorrected: () => void;
   onTransferred: () => void;
   onDocumentsChanged: () => void;
@@ -17,7 +19,12 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
   const [view, setView] = useState<DispatchView>();
   const [selected, select] = useState<DocumentReference>();
   const [status, setStatus] = useState<{ message: string; error?: boolean }>();
-  const [confirmation, setConfirmation] = useState<readonly DocumentRecord[]>();
+  const [confirmation, setConfirmation] = useState<{
+    documents: readonly DocumentRecord[];
+    remainder?: RemainderConfirmation;
+  }>();
+  const [override, setOverride] = useState<RemainderConfirmation>();
+  const [draftReason, setDraftReason] = useState('');
   const [busy, setBusy] = useState(false);
   const activeAction = useRef(false);
   const report = (message: string, error = false) => setStatus({ message, error });
@@ -55,8 +62,18 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
   const correctablePlace = record?.current && record.snapshot.kind === 'label' ? record.snapshot.place : undefined;
   const transferred = Boolean(view?.transfer);
   const canPrint = Boolean(record?.current && !transferred);
-  const manifests = confirmation?.flatMap(({ snapshot }) => snapshot.kind === 'manifest' ? [snapshot] : []) ?? [];
+  const manifests = confirmation?.documents.flatMap(({ snapshot }) => snapshot.kind === 'manifest' ? [snapshot] : []) ?? [];
   const locked = busy || disabled;
+  const remainder = view?.remainder;
+  const knownRemainder = remainder?.status === 'ready' ? remainder : undefined;
+  const overrideAccepted = Boolean(knownRemainder && override?.snapshotKey === knownRemainder.snapshotKey);
+  const remainderBlocked = Boolean(remainder && (!knownRemainder || (knownRemainder.items.length && !overrideAccepted)));
+
+  useEffect(() => {
+    setOverride(undefined);
+    setDraftReason('');
+    setConfirmation(undefined);
+  }, [remainder?.status, knownRemainder?.snapshotKey]);
 
   async function print() {
     if (!selected || !canPrint) return;
@@ -82,11 +99,15 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
 
   async function transfer() {
     if (!confirmation) return;
-    const expected = confirmation.map(({ snapshot }) => ({ documentId: snapshot.id, version: snapshot.version }));
+    const expected = confirmation.documents.map(({ snapshot }) => ({ documentId: snapshot.id, version: snapshot.version }));
     await run(async () => {
-      const result = await service.transferBatch(batchId, expected);
+      const result = await service.transferBatch(batchId, expected, confirmation.remainder);
       setConfirmation(undefined);
       if (!result.ok) {
+        if (result.error.code === 'PLAN_UNAVAILABLE' || result.error.code === 'REMAINDER_CHANGED') {
+          setOverride(undefined);
+          setDraftReason('');
+        }
         await refresh();
         report(errorMessage(result.error), true);
         return;
@@ -133,6 +154,10 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
       {!view && <button type="button" disabled={locked} onClick={() => void run(refresh)}>Обновить документы</button>}
       {view && !view.records.length && <p>Сформируйте ярлыки после закрытия ёмкостей.</p>}
       {view?.transfer && <TransferDetails receipt={view.transfer} />}
+      {!transferred && remainder && (
+        <DispatchRemainderPanel remainder={remainder} disabled={locked}
+          onRefresh={() => void run(refresh)} onLookup={onLookup} />
+      )}
       {!transferred && view?.routeDrafts?.map((draft) => {
         const previous = view.records.find(({ snapshot }) => snapshot.id === draft.id && snapshot.version === draft.latestVersion)?.snapshot;
         const route = previous?.kind === 'manifest' ? previous.route : undefined;
@@ -162,8 +187,31 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
               })}</ul>
             </details>
           ) : <p role="status">Документы готовы к вывозу.</p>}
-          <button type="button" disabled={locked || Boolean(confirmation) || view.blockers.length > 0} onClick={() =>
-            setConfirmation(view.records.filter(({ current }) => current))
+          {remainderBlocked && <p role="status">
+            Вывоз заблокирован. <a href="#dispatch-remainder">Проверьте ожидаемые отправления</a>.
+          </p>}
+          {knownRemainder && knownRemainder.items.length > 0 && (
+            overrideAccepted ? <p className="notice info" role="status">
+              Остаток подтверждён для этого вывоза. Причина: {override?.reason}
+            </p> : <form className="details" onSubmit={(event) => {
+              event.preventDefault();
+              if (locked || !draftReason.trim()) return;
+              setOverride({ snapshotKey: knownRemainder.snapshotKey, reason: draftReason.trim() });
+            }}>
+              <fieldset disabled={locked}>
+                <legend>Снять блокировку для ревизии {knownRemainder.revision}</legend>
+                <p>Остаток всех маршрутов: {knownRemainder.items.map(({ barcode }) => barcode).join(', ')}.</p>
+                <label>Причина вывоза с остатком
+                  <input required value={draftReason} onChange={(event) => setDraftReason(event.target.value)} />
+                </label>
+                <button disabled={!draftReason.trim()}>Разрешить вывоз с остатком</button>
+              </fieldset>
+            </form>
+          )}
+          <button type="button" disabled={locked || Boolean(confirmation) || view.blockers.length > 0 || remainderBlocked} onClick={() =>
+            setConfirmation({ documents: view.records.filter(({ current }) => current),
+              remainder: knownRemainder && { snapshotKey: knownRemainder.snapshotKey,
+                reason: overrideAccepted ? override?.reason : undefined } })
           }>Передать на вывоз</button>
           {confirmation && (
             <section className="notice info" aria-labelledby="transfer-title">
@@ -171,7 +219,7 @@ export function DocumentsPanel({ batchId, service, disabled, onCorrected, onTran
               {manifests.length > 0 && <p>Мест: {manifests.reduce((sum, item) => sum + item.places.length, 0)}
                 {' · Вложений: '}{manifests.reduce((sum, item) => sum + item.shipmentCount, 0)}
                 {' · Брутто: '}{formatMass(manifests.reduce((sum, item) => sum + item.grossWeightGrams, 0))}</p>}
-              <ul>{confirmation.map(({ snapshot }) => <li key={snapshot.id}>
+              <ul>{confirmation.documents.map(({ snapshot }) => <li key={snapshot.id}>
                 {documentTitle(snapshot)} · {snapshot.id} · версия {snapshot.version}
               </li>)}</ul>
               <div className="container-actions">

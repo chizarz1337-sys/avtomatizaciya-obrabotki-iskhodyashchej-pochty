@@ -152,10 +152,10 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
 
     searchArchive: createArchiveSearch(store, settings),
 
-    transferBatch(batchId, expectedDocuments) {
+    transferBatch(batchId, expectedDocuments, remainderConfirmation) {
       return store.update<DispatchResult<TransferReceipt>>((state) => {
         if (!state.batches.some(({ id }) => id === batchId)) return reject('BATCH_NOT_FOUND');
-        const { records, blockers, transfer } = readDispatch(state, batchId, settings);
+        const { records, blockers, transfer, remainder } = readDispatch(state, batchId, settings);
         if (transfer) return { result: ok(transfer) };
         if (blockers.length) return { result: { ok: false, error: { code: 'NOT_READY', blockers } } };
         const documents = records.filter(({ current }) => current).map(({ snapshot }) =>
@@ -168,7 +168,17 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
             return reject('STATE_CHANGED');
           }
         }
-        const receipt = { id: `TRANSFER-${batchId}`, batchId, transferredAt: timestamp(), documents };
+        if (remainder && remainder.status !== 'ready') return reject('PLAN_UNAVAILABLE');
+        if (remainder && remainderConfirmation && remainder.snapshotKey !== remainderConfirmation.snapshotKey) {
+          return reject('REMAINDER_CHANGED');
+        }
+        const reason = remainderConfirmation?.reason?.trim();
+        if (remainder?.items.length && !reason) return reject('REMAINDER_UNRESOLVED');
+        const remainderOverride = remainder?.items.length && reason
+          ? { reason, revision: remainder.revision, checkedAt: remainder.checkedAt, items: remainder.items }
+          : undefined;
+        const receipt: TransferReceipt = { id: `TRANSFER-${batchId}`, batchId, transferredAt: timestamp(), documents,
+          ...(remainderOverride ? { remainderOverride } : {}) };
         return { result: ok(receipt), nextState: {
           ...state,
           batches: state.batches.map((batch) => batch.id === batchId ? { ...batch, status: 'closed' } : batch),
