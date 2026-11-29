@@ -9,6 +9,7 @@ const categoryColumns = {
 
 type SpecialMark = keyof typeof specialColumns;
 type Category = keyof typeof categoryColumns;
+export type { Category as ManifestCategory, SpecialMark as ManifestSpecialMark };
 type ManifestColumn = typeof specialColumns[SpecialMark] | typeof categoryColumns[Category] | 10 | 18 | 20;
 export type ColumnPosition =
   | { kind: 'open-rpo' }

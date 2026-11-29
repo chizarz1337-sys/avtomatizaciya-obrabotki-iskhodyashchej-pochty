@@ -5,20 +5,23 @@ import type {
 } from '../../common/assembly.ts';
 import { demoAssembly, demoContainerModels } from '../../common/assembly.fixtures.ts';
 import { directionName, formatMass } from './assembly-display.ts';
+import { normalizeKind } from '../../backend/shipment-kinds.ts';
 import { modelAllowsGroups, projectModelGross } from '../../backend/container-placement-rules.ts';
 
 type Opening = Omit<OpenContainerCommand, 'batchId'>;
 type ContainerService = Pick<AssemblyService, 'closeContainer' | 'movePlacement' | 'removePlacement' | 'changeContainerModel' | 'deleteEmptyContainer'>;
 export type RunContainerAction = (action: () => Promise<ContainerOperationResult>, success: string) => void;
+const groupOptions: readonly ShipmentGroup[] = ['ПО', 'ПК', 'EMS'];
 
 export function shipmentGroup(kind: string): ShipmentGroup | undefined {
   const groups: Partial<Record<string, ShipmentGroup>> = demoAssembly.groupsByKind;
-  return Object.hasOwn(groups, kind) ? groups[kind] : undefined;
+  const canonical = normalizeKind(kind);
+  return Object.hasOwn(groups, canonical) ? groups[canonical] : undefined;
 }
 
 export function openingsForShipment(fields: EditableShipmentFields): Opening[] {
   const direction = demoAssembly.directions.find(({ postalCode }) => postalCode === fields.destinationPostalCode.trim());
-  const group = shipmentGroup(fields.kind.trim());
+  const group = shipmentGroup(fields.kind);
   if (!direction || !group) return [];
   return demoContainerModels.filter((model) => modelAllowsGroups(model, [group]) && projectModelGross(model, fields.weightGrams).fits)
     .map(({ id }) => ({ directionId: direction.id, group, modelId: id }));
@@ -69,9 +72,8 @@ export function OpenContainerForm({ disabled, onOpen }: { disabled: boolean; onO
             </select>
           </label>
           <label>Группа отправлений
-            <select value={group} onChange={(event) => setGroup(event.target.value === 'ПК' ? 'ПК' : 'ПО')}>
-              <option value="ПО">ПО</option>
-              <option value="ПК">ПК</option>
+            <select value={group} onChange={(event) => setGroup(event.target.value as ShipmentGroup)}>
+              {groupOptions.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
           <label>Модель тары

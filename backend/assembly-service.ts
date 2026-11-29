@@ -21,6 +21,7 @@ import type { DispatchSettings } from './dispatch-snapshot.ts';
 import { normalizeBarcode, resolveShipment } from './shipment-sources.ts';
 import type { ShipmentProvider } from './shipment-sources.ts';
 import { isStorageDeadline, shipmentReadinessIssue } from './shipment-readiness.ts';
+import { normalizeKind } from './shipment-kinds.ts';
 import { fitsDirectionAndGroup, projectContainerGross } from './container-placement-rules.ts';
 
 interface AssemblyOptions {
@@ -67,7 +68,8 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
   }
 
   function validateFields(input: EditableShipmentFields) {
-    const fields = { kind: input.kind.trim(), destinationPostalCode: input.destinationPostalCode.trim(), weightGrams: input.weightGrams };
+    // Варианты названий видов из справочника («Письмо 1 класса») приводятся к каноническому виду.
+    const fields = { kind: normalizeKind(input.kind), destinationPostalCode: input.destinationPostalCode.trim(), weightGrams: input.weightGrams };
     const group = groupsByKind.get(fields.kind);
     const invalid: (keyof EditableShipmentFields)[] = [];
     if (!group) invalid.push('kind');
