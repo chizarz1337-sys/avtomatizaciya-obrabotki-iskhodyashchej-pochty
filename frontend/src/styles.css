@@ -66,8 +66,7 @@ body { margin: 0; }
 }
 .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; flex-wrap: wrap; }
 .topbar-tools { display: flex; align-items: center; gap: 0.5rem 1rem; flex-wrap: wrap; }
-.theme-selector { display: flex; align-items: center; gap: 0.5rem; }
-.theme-selector select { width: auto; }
+.theme-selector { display: flex; gap: 0.25rem; }
 a { color: var(--accent); }
 .brand { font-size: 1.125rem; font-weight: 750; letter-spacing: -0.02em; }
 .demo-label { color: #d1e4ff; font-size: 0.875rem; }
@@ -92,6 +91,20 @@ button { border: 1px solid transparent; background: var(--action); color: #fff; 
 button:hover:not(:disabled) { background: var(--action-hover); }
 .secondary { color: var(--accent); background: var(--secondary); }
 .secondary:hover:not(:disabled) { color: #fff; }
+.theme-selector button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  padding: 0;
+  color: #d1e4ff;
+  border-color: #53739c;
+  background: transparent;
+}
+.theme-selector svg { width: 1.25rem; height: 1.25rem; }
+.theme-selector button:hover:not(:disabled) { background: #234576; }
+.theme-selector button[aria-pressed="true"],
+.theme-selector button[aria-pressed="true"]:hover { color: #102d56; background: #d1e4ff; }
+.theme-selector button:focus-visible { outline-color: #d1e4ff; }
 button:disabled { opacity: 0.66; cursor: default; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
