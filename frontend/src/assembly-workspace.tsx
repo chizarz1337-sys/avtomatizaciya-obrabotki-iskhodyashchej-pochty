@@ -10,6 +10,7 @@ import { directionName, fieldLabels, formatMass, shipmentError, storageError } f
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
+import type { RouteFormDraft } from './route-manifest-form.tsx';
 import { ArchivePanel } from './archive-panel.tsx';
 import { ManualRegistrationForm } from './manual-registration-form.tsx';
 import { ShipmentCardDetails } from './shipment-card-details.tsx';
@@ -56,6 +57,7 @@ export function AssemblyWorkspace() {
   const [busy, setBusy] = useState<'lookup' | 'registration' | 'prepare' | 'confirm' | 'container'>();
   const [notice, setNotice] = useState<Notice>();
   const [batchNotice, setBatchNotice] = useState<Notice>();
+  const [routeEdits, setRouteEdits] = useState<Partial<Record<string, RouteFormDraft>>>({});
   const [archiveRevision, setArchiveRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
@@ -405,8 +407,17 @@ export function AssemblyWorkspace() {
             onOpen={openContainer} />
         </div>
         {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
+          routeEdits={routeEdits} onRouteEdit={(routeId, edited) => {
+            setRouteEdits((current) => {
+              const next = { ...current };
+              if (edited) next[routeId] = edited;
+              else delete next[routeId];
+              return next;
+            });
+          }}
           disabled={busy !== undefined} onLookup={(input) => void findShipment(input)} onCorrected={() => void refreshBatch()}
           onDocumentsChanged={() => setArchiveRevision((revision) => revision + 1)} onTransferred={() => {
+            setRouteEdits({});
             setArchiveRevision((revision) => revision + 1);
             setOffer(undefined);
             setOverflow(undefined);

@@ -4,13 +4,16 @@ import { formatMass, storageError } from './assembly-display.ts';
 import { DispatchRemainderPanel } from './dispatch-remainder-panel.tsx';
 import { DocumentPreview } from './document-preview.tsx';
 import { RouteManifestForm } from './route-manifest-form.tsx';
+import type { RouteFormDraft } from './route-manifest-form.tsx';
 
 import { blockerMessage, documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
 
-export function DocumentsPanel({ batchId, service, disabled, onLookup, onCorrected, onTransferred, onDocumentsChanged }: {
+export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRouteEdit, onLookup, onCorrected, onTransferred, onDocumentsChanged }: {
   batchId: string;
   service: DispatchService;
   disabled: boolean;
+  routeEdits: Partial<Record<string, RouteFormDraft>>;
+  onRouteEdit: (routeId: string, draft: RouteFormDraft | undefined) => void;
   onLookup: (barcode: string) => void;
   onCorrected: () => void;
   onTransferred: () => void;
@@ -130,6 +133,7 @@ export function DocumentsPanel({ batchId, service, disabled, onLookup, onCorrect
         && snapshot.route?.id === command.routeId);
       if (saved) select({ documentId: saved.snapshot.id, version: saved.snapshot.version });
       onDocumentsChanged();
+      onRouteEdit(command.routeId, undefined);
       report('Маршрутная накладная сохранена.');
     });
   }
@@ -161,8 +165,11 @@ export function DocumentsPanel({ batchId, service, disabled, onLookup, onCorrect
       {!transferred && view?.routeDrafts?.map((draft) => {
         const previous = view.records.find(({ snapshot }) => snapshot.id === draft.id && snapshot.version === draft.latestVersion)?.snapshot;
         const route = previous?.kind === 'manifest' ? previous.route : undefined;
-        return <RouteManifestForm key={`${draft.id}:${draft.latestVersion}:${draft.places.map((p) => `${p.containerId}@${p.revision}`).join(',')}`}
+        const basis = JSON.stringify([draft.latestVersion, draft.places]);
+        return <RouteManifestForm key={`${draft.id}:${basis}`}
           batchId={batchId} draft={draft} details={route?.details}
+          basis={basis} edited={routeEdits[draft.routeId]}
+          onEdit={(edited) => onRouteEdit(draft.routeId, edited)}
           columns={route && new Map(route.assignments.map(({ containerId, column }) => [containerId, column]))}
           disabled={locked} onSave={(command) => void saveRoute(command)} />;
       })}
