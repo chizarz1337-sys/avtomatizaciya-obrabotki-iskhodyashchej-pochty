@@ -10,7 +10,8 @@ interface DemoClassification {
 // Порядок «Дополнительных справочников» (EMS → Страховая → Заказная → Сборная), применённый к
 // каноническим видам содержимого места (D-22). Отметка 1-го класса ведёт в особую графу 9 раньше
 // категории; заказная категория отправлений в модели не представлена, поэтому для неё остаётся
-// учебный запасной вариант — модель тары (расширение D-09.5). Мешок без категории до D-09.6.
+// учебный запасной вариант — модель тары (расширение D-09.5). Мешок — обычный вид тары: матрица
+// справочника допускает его во всех категориях, без решающих признаков содержимого он сборная (D-23).
 const emsKinds = new Set(['Отправление EMS', 'Посылка курьер EMS', 'EMS оптимальное', 'EMS РТ', 'EMS Тендер',
   'Бизнес курьер', 'Бизнес курьер экспресс']);
 const insuredKinds = new Set(['Мелкий пакет', 'Курьер онлайн', 'Курьер онлайн плюс', 'Бандероль-комплект',
@@ -22,7 +23,7 @@ const demoModelClassifications: Record<string, DemoClassification> = {
   'demo-ems-box': { ems: true },
   'demo-firstclass-box': { category: 'collective', marks: ['first-class'] },
   'demo-registered-box': { category: 'registered' },
-  'demo-canvas-bag': {},
+  'demo-canvas-bag': { category: 'collective' },
 };
 
 export function classifyDemoContainer(place: { modelId?: string; groups: readonly string[]; kinds?: readonly string[] }): ColumnPosition {

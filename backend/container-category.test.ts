@@ -17,9 +17,9 @@ test('учебные модели тары дают разные графы ф. 
   assert.deepEqual(columnsFor({ modelId: 'demo-registered-box', groups: ['ПК', 'ПО'] }), [14]);
 });
 
-test('группа EMS решает графу 10 независимо от модели, мешок остаётся без графы', () => {
+test('группа EMS решает графу 10; мешок — обычный вид тары со сборной по умолчанию (D-23)', () => {
   assert.deepEqual(columnsFor({ groups: ['EMS'] }), [10]);
-  assert.deepEqual(columnsFor({ modelId: 'demo-canvas-bag', groups: ['ПК', 'ПО'] }), []);
+  assert.deepEqual(columnsFor({ modelId: 'demo-canvas-bag', groups: ['ПК', 'ПО'] }), [13]);
   assert.deepEqual(columnsFor({ groups: ['ПК', 'ПО'] }), []);
 });
 
@@ -31,4 +31,6 @@ test('состав решает раньше модели: EMS-виды, 1-й к
   assert.equal(containerOf({ modelId: 'demo-box', groups: ['ПО'], kinds: ['Мелкий пакет', 'Посылка'] }).category, 'insured');
   // Без решающих признаков вида учебная модель остаётся запасным вариантом (заказная — 14).
   assert.equal(containerOf({ modelId: 'demo-registered-box', groups: ['ПК'], kinds: ['Бандероль'] }).category, 'registered');
+  assert.deepEqual(columnsFor({ modelId: 'demo-canvas-bag', groups: ['ПК', 'ПО'], kinds: ['Письмо 1 класса'] }), [9]);
+  assert.deepEqual(columnsFor({ modelId: 'demo-canvas-bag', groups: ['ПК', 'ПО'], kinds: ['Отправление EMS'] }), [10]);
 });

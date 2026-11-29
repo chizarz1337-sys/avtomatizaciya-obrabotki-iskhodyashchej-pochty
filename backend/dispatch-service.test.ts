@@ -136,7 +136,7 @@ test('маршрутные версии независимы, реквизиты
   assert.deepEqual(value(await reopened.transferBatch(batchId)), receipt);
 });
 
-test('учебный мешок без классификации блокирует только оформление соответствующего маршрута', async () => {
+test('учебный мешок проходит в маршрутную накладную на общих основаниях (D-23)', async () => {
   const service = createBrowserDemoAssemblyService({ factory: new IDBFactory() }, true);
   value(await service.getDispatch(batchId));
   const changed = await service.changeContainerModel({ batchId, ...reference(south), modelId: 'demo-canvas-bag' });
@@ -147,12 +147,13 @@ test('учебный мешок без классификации блокиру
   const northDraft = view.routeDrafts?.find(({ routeId }) => routeId === 'north-route');
   const southDraft = view.routeDrafts?.find(({ routeId }) => routeId === 'south-route');
   assert.ok(northDraft && southDraft);
+  assert.equal(view.blockers.some(({ code }) => code === 'MANIFEST_CATEGORY'), false);
   const details = { exchangeBoxes: 0, exchangeBags: 0, departedAt: '', escort: '', credential: '', dispatchSeal: '' };
-  assert.deepEqual(view.blockers.find(({ code }) => code === 'MANIFEST_CATEGORY'), {
-    code: 'MANIFEST_CATEGORY', containerId: south.id, documentId: southDraft.id,
-  });
-  assert.deepEqual(await service.saveRouteManifest({ batchId, routeId: southDraft.routeId, expectedVersion: 0, places: southDraft.places, details }),
-    { ok: false, error: { code: 'MANIFEST_COLUMN_INVALID' } });
+  const southSaved = value(await service.saveRouteManifest({ batchId, routeId: southDraft.routeId, expectedVersion: 0, places: southDraft.places, details }));
+  const southManifest = southSaved.records.find(({ snapshot, current }) => current && snapshot.kind === 'manifest');
+  assert.ok(southManifest?.snapshot.kind === 'manifest');
+  const bagAssignment = southManifest.snapshot.route?.assignments.find(({ containerId }) => containerId === south.id);
+  assert.equal(bagAssignment?.column, 13);
   assert.ok((await service.saveRouteManifest({ batchId, routeId: northDraft.routeId, expectedVersion: 0, places: northDraft.places, details })).ok);
 });
 
