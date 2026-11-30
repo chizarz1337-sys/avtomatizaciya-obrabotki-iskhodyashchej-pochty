@@ -126,7 +126,7 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
   return (
     <section className={`panel documents-panel${canPrint ? ' print-ready' : ''}`} aria-labelledby="documents-title">
       <div className="section-heading">
-        <h2 id="documents-title">Документы партии</h2>
+        <h2 id="documents-title">Оформление и вывоз</h2>
         <button id="generate-documents" type="button" className="secondary" disabled={locked || transferred || !view} onClick={() => void run(async () => {
           const result = await service.generateDocuments(batchId);
           if (result.ok) {
