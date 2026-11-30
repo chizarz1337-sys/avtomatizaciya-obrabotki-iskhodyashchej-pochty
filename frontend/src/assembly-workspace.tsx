@@ -448,6 +448,18 @@ export function AssemblyWorkspace() {
         <div className="topbar-tools">
           <span className="demo-label" title="Демо работает на вымышленных данных; реальные файлы не публикуются">
             <span className="demo-dot" aria-hidden="true" />Демо · вымышленные данные</span>
+          <button type="button" className="scanner-toggle" aria-label="Режим сканера"
+            aria-pressed={scannerEnabled} title={scannerEnabled ? 'Сканер включён' : 'Сканер выключен'}
+            onClick={() => {
+              setScannerEnabled((enabled) => !enabled);
+              if (activeScreen === 'assembly') scanInput.current?.focus({ preventScroll: true });
+            }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+              <path d="M7 9v6M10 9v6M13 9v6M16 9v6M18 9v6" />
+              {!scannerEnabled && <path d="M4 20 20 4" />}
+            </svg>
+          </button>
           <ThemeSelector />
         </div>
       </div></header>
@@ -457,17 +469,7 @@ export function AssemblyWorkspace() {
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
             <form className="scan-form" noValidate onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
-              <div className="scan-controls">
-                <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
-                <button type="button" className="secondary scan-toggle" aria-label="Режим сканера"
-                  aria-pressed={scannerEnabled} title="Сканер в режиме клавиатуры завершает ввод нажатием Enter"
-                  onClick={() => {
-                    setScannerEnabled((enabled) => !enabled);
-                    scanInput.current?.focus({ preventScroll: true });
-                  }}>
-                  {scannerEnabled ? 'Сканер включён' : 'Сканер выключен'}
-                </button>
-              </div>
+              <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
               <div className="scan-row">
                 <input id="barcode" ref={scanInput} className="barcode" value={barcode} required
                   placeholder="I000000000001" title={scannerEnabled

@@ -349,6 +349,35 @@ a:hover {
   height: 16px;
 }
 
+.topbar-tools .scanner-toggle {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.topbar-tools .scanner-toggle:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-soft);
+  color: var(--text);
+}
+
+.topbar-tools .scanner-toggle[aria-pressed="true"],
+.topbar-tools .scanner-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.scanner-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* Рабочая область */
 main {
   width: 100%;
@@ -411,18 +440,6 @@ main {
 /* Поле ШИ — главное действие экрана: без подложки и пояснительного абзаца */
 .scan-form {
   margin-top: var(--space-4);
-}
-
-.scan-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.scan-toggle {
-  font-size: 13px;
 }
 
 .scan-row {
