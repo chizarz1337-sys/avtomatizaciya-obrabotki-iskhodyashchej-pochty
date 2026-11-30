@@ -1092,22 +1092,6 @@ details > form p + label {
   margin-block: var(--space-3);
 }
 
-.label-fields {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px var(--space-4);
-  margin-block: var(--space-2);
-}
-
-.label-fields dt {
-  font-weight: 600;
-}
-
-.label-fields dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .container-label {
   max-width: 100mm;
   margin-inline: auto;
@@ -1121,32 +1105,34 @@ details > form p + label {
 .container-label footer {
   margin-top: var(--space-2);
   padding-top: var(--space-2);
-  border-top: 1px solid currentColor;
   font-size: 12px;
 }
 
-.label-head {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  margin-block: 2px var(--space-2);
+.container-label .label-table {
+  margin: 0;
 }
 
-.label-head span {
-  display: block;
-  min-height: 1.4rem;
-  padding: 2px 6px;
-  border: 1px solid currentColor;
-  font-size: 12px;
+.label-table td {
+  padding: 2mm;
+}
+
+.label-table .label-head td {
   font-weight: 700;
   text-align: center;
   text-transform: uppercase;
 }
 
-.label-code-block {
-  display: grid;
-  gap: 2px;
-  font-size: 12px;
+.label-table .label-code-block,
+.label-table .label-origin {
+  text-align: center;
+}
+
+.label-table .label-origin {
+  font-size: 9pt;
+}
+
+.label-code-block .code-svg {
+  height: 12mm;
 }
 
 .code-svg {
@@ -1157,12 +1143,99 @@ details > form p + label {
 
 .manifest-code {
   max-width: 62mm;
-  margin-block: 2px 6px;
+  margin: 2px auto 6px;
 }
 
-.manifest-head {
-  display: grid;
-  gap: 2px;
+/* Шапка и блок подписей — таблицы с рамками, как в образце Накладные.docx */
+.manifest-head-table,
+.manifest-signs-table {
+  width: 100%;
+  margin-block: 6px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.manifest-head-table td,
+.manifest-signs-table td {
+  padding: 4px 6px;
+  border: 1px solid #504f55;
+  vertical-align: top;
+  font-size: 12px;
+}
+
+.manifest-head-table .manifest-head-id {
+  width: 32%;
+  text-align: center;
+}
+
+.manifest-head-id .code-svg {
+  height: 10mm;
+}
+
+.manifest-head-id .brand-logo {
+  height: 8mm;
+  margin: 4px auto;
+  color: #000;
+}
+
+.manifest-head-id h3 {
+  font-size: 14px;
+}
+
+.manifest-head-table .manifest-head-kpsh {
+  width: 20%;
+  text-align: center;
+  font-weight: 600;
+}
+
+.manifest-route-line {
+  margin-top: 4px;
+}
+
+.manifest-sender {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+
+.manifest-signs-table .manifest-kpsh-place {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.dshk-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18mm;
+  height: 18mm;
+  border: 1px solid currentColor;
+  font-size: 8pt;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.dshk-placeholder.small {
+  width: 10mm;
+  height: 10mm;
+  font-size: 6pt;
+}
+
+.related-form {
+  margin-top: var(--space-2);
+  break-inside: avoid;
+}
+
+.related-codes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.related-codes .code-svg {
+  width: min(80mm, 82%);
+  height: 10mm;
 }
 
 .manifest-form-code {
@@ -1176,7 +1249,7 @@ details > form p + label {
 }
 
 .manifest-matrix {
-  min-width: 680px;
+  min-width: 860px;
   table-layout: auto;
 }
 
@@ -1192,16 +1265,15 @@ details > form p + label {
   text-align: left;
 }
 
-.manifest-signs {
-  margin-top: var(--space-4);
-}
-
 .manifest-related-refs {
   margin-top: var(--space-3);
   font-size: 13px;
 }
 
 .manifest-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
   margin-top: var(--space-3);
   color: #504f55;
   font-size: 12px;
@@ -1453,6 +1525,11 @@ button.icon-button svg {
     margin: 0;
   }
 
+  @page manifest-sheet {
+    size: A4 portrait;
+    margin: 0;
+  }
+
   :root[data-theme],
   body {
     color-scheme: light;
@@ -1468,15 +1545,20 @@ button.icon-button svg {
   }
 
   #root > :not(main),
-  main > :not(.screen-documents),
+  main > :not(.screen-documents, .screen-archive),
   .screen-documents > :not(.documents-panel.print-ready),
-  .documents-panel > :not(.print-document) {
+  .documents-panel > :not(.print-document),
+  .archive-panel > :not(.archive-preview.print-ready),
+  .archive-preview > :not(.print-document) {
     display: none;
   }
 
   main,
   .screen-documents,
   .documents-panel,
+  .screen-archive,
+  .archive-panel,
+  .archive-preview,
   .print-document {
     display: block;
     max-width: none;
@@ -1489,7 +1571,8 @@ button.icon-button svg {
     color: #000;
   }
 
-  .documents-panel > .print-document {
+  .documents-panel > .print-document,
+  .archive-preview > .print-document {
     margin: 0;
   }
 
@@ -1501,13 +1584,17 @@ button.icon-button svg {
     padding: 12mm;
   }
 
+  .manifest-23a {
+    page: manifest-sheet;
+  }
+
   .print-document thead {
     display: table-header-group;
   }
 
   .print-document header,
   .print-document tr,
-  .label-fields {
+  .label-table {
     break-inside: avoid;
   }
 
@@ -1520,7 +1607,13 @@ button.icon-button svg {
     color: #000;
   }
 
+  /* Номер страницы в правом нижнем углу, как в образце; комплект демо одностраничный (1/1). */
   .print-document .manifest-footer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 12mm 4mm;
     color: #000;
   }
 
@@ -1555,7 +1648,4 @@ button.icon-button svg {
     hyphens: auto;
   }
 
-  .manifest-matrix th:first-child {
-    width: 22mm;
-  }
 }

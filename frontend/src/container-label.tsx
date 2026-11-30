@@ -1,5 +1,5 @@
 import type { DispatchDocument } from '../../common/documents.ts';
-import { formatOfficeTime } from './office-time.ts';
+import { formatOfficeStamp } from './office-time.ts';
 import { Barcode } from './code128-view.tsx';
 
 const categoryLabels: Record<string, string> = {
@@ -18,22 +18,31 @@ export function ContainerLabel({ document }: { document: Extract<DispatchDocumen
   const marks = (place.marks ?? []).map((mark) => markLabels[mark] ?? mark);
 
   return <article className="print-document container-label" aria-label="Печатная форма ярлыка">
-    <div className="label-head">
-      <span>{place.category ? categoryLabels[place.category] ?? place.category : ''}</span>
-      <span>{marks.join(' · ')}</span>
-    </div>
-    <dl className="label-fields">
-      <dt>Куда</dt><dd><strong>{place.directionName}</strong></dd>
-      <dt>Пломба №</dt><dd>{place.sealNumber ?? ''}</dd>
-      <dt>Тара №</dt><dd>{place.modelName}{place.tareNumber ? ` · ${place.tareNumber}` : ''}</dd>
-      <dt>Состав</dt><dd>{place.groups.join(', ')} · {place.shipmentCount} влож.</dd>
-      <dt>Масса брутто</dt><dd><strong>{kilograms} кг {grams} г</strong></dd>
-    </dl>
-    <p className="label-code-block">
-      ёмкость № (ШИ ёмкости) <strong className="barcode">{place.containerId}</strong>
-      <Barcode value={place.containerId} caption="ШИ ёмкости" />
-    </p>
-    <footer>{document.origin} · {formatOfficeTime(document.createdAt)}<br />
-      Учебный образец · версия {document.version}</footer>
+    <table className="label-table" aria-label="Реквизиты ёмкости">
+      <colgroup><col /><col /><col /><col /></colgroup>
+      <tbody>
+        <tr className="label-head">
+          <td colSpan={2}>{place.category ? categoryLabels[place.category] ?? place.category : ''}</td>
+          <td colSpan={2}>{marks.join(' · ')}</td>
+        </tr>
+        <tr><td colSpan={4}>Куда <strong>{place.destinationPostalCode} {place.directionName}</strong></td></tr>
+        <tr>
+          <td colSpan={2}>Пломба № {place.sealNumber}</td>
+          <td colSpan={2}>Тара № {place.tareNumber}<br />{place.modelName}</td>
+        </tr>
+        <tr>
+          <td colSpan={2}>Масса брутто<br /><strong>{kilograms} кг {grams} г</strong></td>
+          <td colSpan={2}>Состав<br />{place.groups.join(', ')} · {place.shipmentCount} влож.</td>
+        </tr>
+        <tr>
+          <td colSpan={3} className="label-code-block">
+            <Barcode value={place.containerId} caption="ШИ ёмкости" />
+            <p className="barcode">{place.containerId}</p>
+          </td>
+          <td className="label-origin">{formatOfficeStamp(document.createdAt)}<br />{document.origin}</td>
+        </tr>
+      </tbody>
+    </table>
+    <footer>Учебный образец · версия {document.version}</footer>
   </article>;
 }

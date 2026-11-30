@@ -5,11 +5,14 @@ export interface DocumentPlace {
   revision: number;
   directionId: string;
   directionName: string;
+  // Индекс направления для печати «В адрес» по образцу; старые снимки могут не содержать поле.
+  destinationPostalCode?: string;
   modelId?: string;
   modelName: string;
   groups: readonly string[];
   grossWeightGrams: number;
   shipmentCount: number;
+  shipmentBarcodes?: readonly string[];
   tareNumber?: string;
   sealNumber?: string;
   // Печатаемые реквизиты ярлыка по образцу: категория ёмкости и отметки из классификации.
@@ -58,10 +61,17 @@ export interface RelatedManifestForms {
   f16ByGroup: readonly { exchangePointId: string; groupId: string; shipmentIds: readonly string[] }[];
 }
 
+export interface ManifestOpenGroup {
+  exchangePointId: string;
+  groupId: string;
+  shipments: readonly { id: string; weightGrams: number }[];
+}
+
 export type DispatchDocument = DocumentHeader & (
   | { kind: 'label'; place: DocumentPlace }
   | { kind: 'manifest'; places: readonly DocumentPlace[]; grossWeightGrams: number; shipmentCount: number;
       route?: { id: string; details: RouteManifestDetails; relatedForms?: RelatedManifestForms;
+        openGroups?: readonly ManifestOpenGroup[];
         assignments: readonly { containerId: string; exchangePointId: string; column: number }[] } }
 );
 

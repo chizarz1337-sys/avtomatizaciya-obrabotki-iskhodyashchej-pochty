@@ -10,7 +10,8 @@ export function Barcode({ value, caption }: { value: string; caption: string }) 
     x += width;
     return bar;
   }).filter((bar): bar is { x: number; width: number } => bar !== null);
-  return <svg className="code-svg" viewBox={`0 0 ${x} 30`} preserveAspectRatio="none"
+  // Свободные поля по 10 модулей с обеих сторон входят в геометрию печати.
+  return <svg className="code-svg" viewBox={`-10 0 ${x + 20} 30`} preserveAspectRatio="none"
     role="img" aria-label={`${caption}: ${value}`}>
     {bars.map((bar, index) => <rect key={index} x={bar.x} width={bar.width} height="30" fill="currentColor" />)}
   </svg>;

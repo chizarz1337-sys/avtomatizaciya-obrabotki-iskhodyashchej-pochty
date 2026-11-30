@@ -1,5 +1,5 @@
 import type { ContainerModel } from '../common/assembly.ts';
-import type { DocumentPlace } from '../common/documents.ts';
+import type { DocumentPlace, ManifestOpenGroup } from '../common/documents.ts';
 import type { AssemblyState } from './assembly-store.ts';
 import type { ColumnPosition } from './manifest-columns.ts';
 import type { ManifestRouteDestination } from './manifest-route-selection.ts';
@@ -10,41 +10,52 @@ export interface DispatchSettings {
   dispatchPlan?: (batchId: string) => DispatchPlanRead | undefined;
   models: readonly ContainerModel[];
   directionName(id: string): string;
+  directionPostalCode?(id: string): string | undefined;
+  initialShipmentBarcode?(id: string): string | undefined;
   origin: string;
   manifest?: {
     destinations: ReadonlyMap<string, ManifestRouteDestination>;
     classify(place: DocumentPlace): ColumnPosition;
+    openGroups?(batchId: string, routeId: string): readonly ManifestOpenGroup[];
   };
 }
 
 export function collectPlaces(state: AssemblyState, batchId: string, settings: DispatchSettings) {
-  const counts = new Map<string, number>();
+  const contents = new Map<string, string[]>();
+  const confirmedBarcodes = new Map(state.confirmedShipments.map(({ id, barcode }) => [id, barcode]));
   const kinds = new Map<string, Set<string>>();
   for (const placement of state.placements) {
     if (placement.batchId !== batchId) continue;
-    counts.set(placement.containerId, (counts.get(placement.containerId) ?? 0) + 1);
+    const barcodes = contents.get(placement.containerId) ?? [];
+    barcodes.push(confirmedBarcodes.get(placement.shipmentId)
+      ?? settings.initialShipmentBarcode?.(placement.shipmentId) ?? placement.shipmentId);
+    contents.set(placement.containerId, barcodes);
     if (placement.kind) {
       const group = kinds.get(placement.containerId) ?? new Set<string>();
       group.add(placement.kind);
       kinds.set(placement.containerId, group);
     }
   }
-  const containers = state.containers.filter((container) => container.batchId === batchId && counts.has(container.id));
+  const containers = state.containers.filter((container) => container.batchId === batchId && contents.has(container.id));
   const open = containers.filter(({ status }) => status === 'open').map(({ id }) => id);
   const closed: DocumentPlace[] = containers
     .filter(({ status }) => status === 'closed')
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((container) => {
+      const postalCode = settings.directionPostalCode?.(container.directionId);
+      const shipmentBarcodes = contents.get(container.id) ?? [];
       const place: DocumentPlace = {
         containerId: container.id,
         revision: container.revision,
         directionId: container.directionId,
         directionName: settings.directionName(container.directionId),
+        ...(postalCode ? { destinationPostalCode: postalCode } : {}),
         modelId: container.modelId,
         modelName: settings.models.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Тара',
         groups: container.allowedGroups,
         grossWeightGrams: container.grossWeightGrams,
-        shipmentCount: counts.get(container.id) ?? 0,
+        shipmentCount: shipmentBarcodes.length,
+        shipmentBarcodes,
         tareNumber: container.tareNumber,
         sealNumber: container.sealNumber,
         ...(kinds.has(container.id) ? { kinds: [...(kinds.get(container.id) ?? [])].sort() } : {}),

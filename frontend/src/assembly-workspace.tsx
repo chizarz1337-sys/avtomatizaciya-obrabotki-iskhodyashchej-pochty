@@ -85,6 +85,7 @@ export function AssemblyWorkspace() {
   const [batchNotice, setBatchNotice] = useState<Notice>();
   const [routeEdits, setRouteEdits] = useState<Partial<Record<string, RouteFormDraft>>>({});
   const [archiveRevision, setArchiveRevision] = useState(0);
+  const [archivePrintRevision, setArchivePrintRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
   const fields = useRef<Partial<Record<keyof EditableShipmentFields, HTMLInputElement>>>({});
@@ -574,6 +575,7 @@ export function AssemblyWorkspace() {
         </div>
         <div id="screen-documents" className="screen-documents" hidden={activeScreen !== 'documents'}>
         {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
+          archivePrintRevision={archivePrintRevision}
           routeEdits={routeEdits} onRouteEdit={(routeId, edited) => {
             setRouteEdits((current) => {
               const next = { ...current };
@@ -593,7 +595,8 @@ export function AssemblyWorkspace() {
         {batch.kind !== 'ready' && <p role="status">Загрузите рабочую партию, чтобы открыть документы.</p>}
         </div>
         <div id="screen-archive" className="screen-archive" hidden={activeScreen !== 'archive'}>
-          <ArchivePanel service={service} revision={archiveRevision} />
+          <ArchivePanel service={service} revision={archiveRevision}
+            onChanged={() => setArchivePrintRevision((revision) => revision + 1)} />
         </div>
       </main>
     </>

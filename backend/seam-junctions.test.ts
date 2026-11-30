@@ -62,4 +62,15 @@ test('стык D-18 × вложение × плановый маршрут: со
   const archive = unwrap(await service.searchArchive({ routeId: 'east-route', kind: 'manifest' }));
   assert.equal(archive.total, 1);
   assert.equal(archive.records[0].includedInTransfer, true);
+  const { snapshot } = archive.records[0];
+  assert.equal(snapshot.kind, 'manifest');
+  assert.equal(snapshot.grossWeightGrams, 990);
+  assert.equal(snapshot.shipmentCount, 3);
+  assert.deepEqual(snapshot.places[0].shipmentBarcodes, ['I000000000014']);
+  assert.deepEqual(snapshot.route?.relatedForms?.f16ByGroup[0].shipmentIds, ['I000000000901', 'I000000000902']);
+  for (const manifestNumber of ['F23:demo-batch:east-ops', 'F16:demo-batch:east-ops:demo-open-east']) {
+    const found = unwrap(await service.searchArchive({ manifestNumber }));
+    assert.equal(found.total, 1);
+    assert.equal(found.records[0].snapshot.id, snapshot.id);
+  }
 });

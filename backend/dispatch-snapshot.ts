@@ -41,6 +41,8 @@ export function isCurrent(document: DispatchDocument, places: ReturnType<typeof 
     && document.places.every((place, index) => place.containerId === closed[index].containerId
       && place.revision === closed[index].revision);
   if (!samePlaces || !route || !manifest) return samePlaces;
+  const openGroups = manifest.openGroups?.(document.batchId, route.id) ?? [];
+  if (JSON.stringify(route.openGroups ?? []) !== JSON.stringify(openGroups)) return false;
   const byContainer = new Map(route.assignments.map((assignment) => [assignment.containerId, assignment]));
   return byContainer.size === closed.length && closed.every((place) => {
     const assignment = byContainer.get(place.containerId);
