@@ -222,7 +222,13 @@ export function AssemblyWorkspace() {
     }
   }
 
-  async function saveShipmentData(verified: EditableShipmentFields, confirmation?: Omit<OperatorConfirmation, 'confirmedAt'>) {
+  function openContainerCard(containerId: string) {
+    setDataOpen(false);
+    setActiveScreen('batch');
+    requestAnimationFrame(() => document.getElementById(`container-${containerId}`)?.focus());
+  }
+
+  async function saveShipmentData(verified: EditableShipmentFields, confirmation: Omit<OperatorConfirmation, 'confirmedAt'> | null) {
     if (!card || busy || writing.current) return;
     writing.current = true;
     setBusy('save');
@@ -235,11 +241,17 @@ export function AssemblyWorkspace() {
       if (id !== requestId.current) return;
       if (!result.ok) {
         const error = result.error;
+        if (error.code === 'ALREADY_PLACED') {
+          setDataOpen(false);
+          setBatchNotice({ tone: 'error', text: 'Извлеките отправление из ёмкости перед изменением массы, вида или индекса.' });
+          openContainerCard(error.placement.containerId);
+          return;
+        }
         fail(error.code === 'INVALID_FIELDS'
           ? `Проверьте поля: ${error.fields.map((field) => fieldLabels[field]).join(', ')}.`
           : error.code === 'STATE_CHANGED'
             ? 'Карточка изменилась другим действием. Данные перечитаны, повторите сохранение.'
-            : error.code === 'SOURCE_UNAVAILABLE' ? storageError : 'Отправление не найдено. Повторите поиск.');
+            : error.code === 'SOURCE_UNAVAILABLE' ? shipmentError(error) : 'Отправление не найдено. Повторите поиск.');
         if (error.code === 'STATE_CHANGED') await reloadCard(card, id);
         return;
       }
@@ -585,6 +597,7 @@ export function AssemblyWorkspace() {
             });
           }}
           disabled={busy !== undefined} onLookup={(input) => { setActiveScreen('assembly'); void findShipment(input); }} onCorrected={() => void refreshBatch()}
+          onOpenContainer={openContainerCard}
           onDocumentsChanged={() => setArchiveRevision((revision) => revision + 1)} onTransferred={() => {
             setRouteEdits({});
             setArchiveRevision((revision) => revision + 1);
@@ -596,6 +609,7 @@ export function AssemblyWorkspace() {
         </div>
         <div id="screen-archive" className="screen-archive" hidden={activeScreen !== 'archive'}>
           <ArchivePanel service={service} revision={archiveRevision}
+            onOpenContainer={openContainerCard} containers={batch.kind === 'ready' ? batch.batch.containers : []}
             onChanged={() => setArchivePrintRevision((revision) => revision + 1)} />
         </div>
       </main>

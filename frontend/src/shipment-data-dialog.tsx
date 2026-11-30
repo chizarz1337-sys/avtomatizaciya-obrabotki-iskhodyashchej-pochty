@@ -9,13 +9,14 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   card: ShipmentCard;
   conflicts: readonly SourceConflict[];
   busy: boolean;
-  onSave: (verified: EditableShipmentFields, confirmation?: Omit<OperatorConfirmation, 'confirmedAt'>) => void;
+  onSave: (verified: EditableShipmentFields, confirmation: Omit<OperatorConfirmation, 'confirmedAt'> | null) => void;
   onCancel: () => void;
 }) {
   const [kind, setKind] = useState(card.fields.kind ?? '');
   const [postalCode, setPostalCode] = useState(card.fields.destinationPostalCode ?? '');
   const [weight, setWeight] = useState(String(card.fields.weightGrams ?? ''));
   const [readiness, setReadiness] = useState<'' | ShipmentReadinessStatus>(card.operatorConfirmation?.readiness ?? '');
+  const [reason, setReason] = useState(card.operatorConfirmation?.reason ?? '');
   const [type, setType] = useState<'' | ShipmentType>(card.operatorConfirmation?.type ?? '');
   const [storage, setStorage] = useState(card.operatorConfirmation?.storageEndsAt ?? '');
   const [errors, setErrors] = useState<Partial<Record<keyof EditableShipmentFields, string>>>({});
@@ -69,11 +70,15 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
     if (Object.keys(next).length || storageProblem) return;
     const confirmation: Omit<OperatorConfirmation, 'confirmedAt'> = {};
     if (readiness) confirmation.readiness = readiness;
+    if (readiness === 'ready') {
+      if (!reason.trim()) return;
+      confirmation.reason = reason.trim();
+    }
     if (type) confirmation.type = type;
     if (storage.trim()) confirmation.storageEndsAt = storage.trim();
     onSave(
       { kind, destinationPostalCode: postalCode, weightGrams: Number(weight) },
-      Object.keys(confirmation).length ? confirmation : undefined,
+      Object.keys(confirmation).length ? confirmation : null,
     );
   }
 
@@ -152,6 +157,9 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                     <option value="cancelled">подтверждаю: отменено</option>
                   </select>
                 </label>
+                {readiness === 'ready' && <label>Основание ручного допуска
+                  <input value={reason} onChange={(event) => setReason(event.target.value)} required />
+                </label>}
                 <label>Тип отправления
                   <select value={type} onChange={(event) => setType(event.target.value as '' | ShipmentType)}>
                     <option value="">как в источниках</option>
@@ -172,7 +180,7 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
         </div>
         <footer className="modal-actions">
           <button type="button" className="secondary" disabled={busy} onClick={onCancel}>Отмена</button>
-          <button type="submit" form="shipment-data-form" disabled={busy}>
+          <button type="submit" form="shipment-data-form" disabled={busy || readiness === 'ready' && !reason.trim()}>
             {busy ? 'Сохраняем…' : 'Сохранить изменения'}
           </button>
         </footer>

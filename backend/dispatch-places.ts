@@ -12,6 +12,8 @@ export interface DispatchSettings {
   directionName(id: string): string;
   directionPostalCode?(id: string): string | undefined;
   initialShipmentBarcode?(id: string): string | undefined;
+  initialShipmentKind?(id: string): string | undefined;
+  shipmentGroup?(kind: string): string | undefined;
   origin: string;
   manifest?: {
     destinations: ReadonlyMap<string, ManifestRouteDestination>;
@@ -30,9 +32,10 @@ export function collectPlaces(state: AssemblyState, batchId: string, settings: D
     barcodes.push(confirmedBarcodes.get(placement.shipmentId)
       ?? settings.initialShipmentBarcode?.(placement.shipmentId) ?? placement.shipmentId);
     contents.set(placement.containerId, barcodes);
-    if (placement.kind) {
+    const kind = placement.kind ?? settings.initialShipmentKind?.(placement.shipmentId);
+    if (kind) {
       const group = kinds.get(placement.containerId) ?? new Set<string>();
-      group.add(placement.kind);
+      group.add(kind);
       kinds.set(placement.containerId, group);
     }
   }
@@ -44,6 +47,8 @@ export function collectPlaces(state: AssemblyState, batchId: string, settings: D
     .map((container) => {
       const postalCode = settings.directionPostalCode?.(container.directionId);
       const shipmentBarcodes = contents.get(container.id) ?? [];
+      const shipmentKinds = [...(kinds.get(container.id) ?? [])].sort();
+      const contentGroups = [...new Set(shipmentKinds.flatMap((kind) => settings.shipmentGroup?.(kind) ?? []))];
       const place: DocumentPlace = {
         containerId: container.id,
         revision: container.revision,
@@ -53,6 +58,7 @@ export function collectPlaces(state: AssemblyState, batchId: string, settings: D
         modelId: container.modelId,
         modelName: settings.models.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Тара',
         groups: container.allowedGroups,
+        ...(contentGroups.length ? { contentGroups } : {}),
         grossWeightGrams: container.grossWeightGrams,
         shipmentCount: shipmentBarcodes.length,
         shipmentBarcodes,
@@ -61,8 +67,8 @@ export function collectPlaces(state: AssemblyState, batchId: string, settings: D
         ...(kinds.has(container.id) ? { kinds: [...(kinds.get(container.id) ?? [])].sort() } : {}),
       };
       const position = settings.manifest?.classify(place);
-      return position?.kind === 'container' && position.category
-        ? { ...place, category: position.category, marks: position.marks }
+      return position?.kind === 'container' && (position.category || position.ems)
+        ? { ...place, category: position.ems ? 'EMS' : position.category, marks: position.marks }
         : place;
     });
   const openDirections = containers.filter(({ status }) => status === 'open').map(({ directionId }) => directionId);

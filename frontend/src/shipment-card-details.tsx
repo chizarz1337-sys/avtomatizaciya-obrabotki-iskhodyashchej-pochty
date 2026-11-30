@@ -34,6 +34,9 @@ export function ShipmentCardDetails({ card, draftPostalCode }: { card: Card; dra
       {manualRegistration && <span className="chip">ручная регистрация</span>}
     </div>
     {showIssue && <p className="notice info" role="status">{shipmentError(preparationIssue)}</p>}
+    {shipment.operatorConfirmation?.readiness === 'ready' && <p className="notice info">
+      Готовность подтверждена оператором{shipment.operatorConfirmation.reason && ` · ${shipment.operatorConfirmation.reason}`}
+    </p>}
     {conflicts.length > 0 && (
       <div className="notice conflict">
         <strong>Расхождения в данных</strong>

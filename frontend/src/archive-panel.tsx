@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import type { BatchContainer } from '../../common/assembly.ts';
 import type { ArchiveQuery, DispatchService, DocumentRecord, PrintOutcome, TransferReceipt } from '../../common/documents.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { storageError } from './assembly-display.ts';
@@ -24,10 +25,12 @@ function readFilters(form: HTMLFormElement): ArchiveQuery {
   };
 }
 
-export function ArchivePanel({ service, revision, onChanged }: {
+export function ArchivePanel({ service, revision, onChanged, containers, onOpenContainer }: {
   service: DispatchService;
   revision: number;
   onChanged?: () => void;
+  containers: readonly BatchContainer[];
+  onOpenContainer: (id: string) => void;
 }) {
   const [query, setQuery] = useState<ArchiveQuery>({});
   const [refreshRevision, setRefreshRevision] = useState(0);
@@ -57,6 +60,9 @@ export function ArchivePanel({ service, revision, onChanged }: {
     : undefined;
   const pendingAttempt = selected?.attempts.find(({ status: attemptStatus }) => attemptStatus === 'pending');
   const canPrintHere = Boolean(selected?.current && !selected?.transfer);
+  const foundContainers = query.containerId && !query.manifestNumber && !query.kind && !query.routeId && !query.from && !query.to
+    ? containers.filter(({ id, directionId }) => id === query.containerId && (!query.directionId || directionId === query.directionId))
+    : [];
 
   function applyQuery(filters: ArchiveQuery) {
     select(undefined);
@@ -118,6 +124,12 @@ export function ArchivePanel({ service, revision, onChanged }: {
           }}>Сбросить фильтры</button>
         </div>
       </form>
+      {foundContainers.map(({ id, status: containerStatus }) => (
+        <p key={id} className="container-actions">
+          <button type="button" className="secondary" onClick={() => onOpenContainer(id)}>Ёмкость {id}</button>
+          <span>{containerStatus === 'closed' ? 'Закрыта' : 'Открыта'}</span>
+        </p>
+      ))}
       {view.kind === 'loading' && <p role="status">Ищем документы…</p>}
       {view.kind === 'error' && <p role="alert" className="notice error">{view.message}</p>}
       {view.kind === 'ready' && (view.records.length ? (

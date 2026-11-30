@@ -41,7 +41,7 @@ export function BatchPanel({ view, refresh, refreshing, disabled, notice, servic
           {!view.batch.containers.length && <p>В партии пока нет ёмкостей.</p>}
           <div className="containers">
             {view.batch.containers.map((container) => (
-              <article className="container-card" id={`container-${container.id}`} key={container.id}>
+              <article className="container-card" id={`container-${container.id}`} key={container.id} tabIndex={-1}>
                 <div className="section-heading">
                   <h3>{directionName(container.directionId)}</h3>
                   <span className="status">{container.status === 'open' ? 'Открыта' : 'Закрыта'}</span>

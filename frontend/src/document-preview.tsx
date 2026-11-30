@@ -157,7 +157,6 @@ export function DocumentPreview({ document }: { document: DispatchDocument }) {
       </div>}
       <footer className="manifest-footer">
         <span>СИП v. 0.1.0 · учебная форма · версия документа {document.version}</span>
-        <span>1/1</span>
       </footer>
     </article>
     <section className="screen-only details" aria-label="Состав по ёмкостям">

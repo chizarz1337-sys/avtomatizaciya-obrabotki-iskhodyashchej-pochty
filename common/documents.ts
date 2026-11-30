@@ -10,6 +10,7 @@ export interface DocumentPlace {
   modelId?: string;
   modelName: string;
   groups: readonly string[];
+  contentGroups?: readonly string[];
   grossWeightGrams: number;
   shipmentCount: number;
   shipmentBarcodes?: readonly string[];

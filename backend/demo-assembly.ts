@@ -18,6 +18,14 @@ const readinessExamples = [
   { suffix: '011', source: 'registration', readiness: 'cancelled', storageEndsAt: demoAssembly.now },
 ] satisfies readonly (Pick<SourceShipment, 'source' | 'readiness'> & { suffix: string; storageEndsAt?: string })[];
 
+// Учебный фрагмент правил. Пересечение по индексам разрешается видом отправления.
+const demoRouteRules = [
+  { from: '301000', to: '301099', kinds: ['Посылка', 'Посылка онлайн', 'Посылка стандарт', 'Курьер онлайн', 'ЕКОМ Маркетплейс'], direction: 'demo-east' },
+  { from: '301000', to: '301099', kinds: ['Письмо 1-го класса'], direction: 'demo-west' },
+  { from: '190150', to: '190199', kinds: ['Письмо 1-го класса'], direction: 'demo-west' },
+];
+const demoDirections = new Map(demoAssembly.directions.map(({ postalCode, id }) => [postalCode, id]));
+
 const demoReadinessShipments = readinessExamples.map(({ suffix, source, readiness, storageEndsAt }): SourceShipment => ({
   id: `demo-readiness-${suffix}`,
   barcode: `I000000000${suffix}`,
@@ -59,7 +67,10 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
   return createAssemblyService({
     store,
     providers,
-    directionsByPostalCode: new Map(demoAssembly.directions.map(({ postalCode, id }) => [postalCode, id])),
+    directionsByPostalCode: demoDirections,
+    resolveDirection: (postalCode, kind) => postalCode === '000101' || postalCode === '000201'
+      ? demoDirections.get(postalCode)
+      : demoRouteRules.find(({ from, to, kinds }) => from <= postalCode && postalCode <= to && kinds.includes(kind))?.direction,
     groupsByKind: new Map(Object.entries(demoAssembly.groupsByKind)),
     now: () => Date.parse(demoAssembly.now),
     containerModels: demoContainerModels,
@@ -68,6 +79,8 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
       directionName: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.name ?? id,
       directionPostalCode: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.postalCode,
       initialShipmentBarcode: (id) => demoAssembly.shipments.find((shipment) => shipment.id === id)?.barcode,
+      shipmentGroup: (kind) => demoAssembly.groupsByKind[kind as keyof typeof demoAssembly.groupsByKind],
+      initialShipmentKind: (id) => demoAssembly.shipments.find((shipment) => shipment.id === id)?.fields.kind ?? undefined,
       origin: 'Учебное ОПС 000001',
       ...(withDispatchPlan ? { dispatchPlan: readDemoDispatchPlan } : {}),
       ...(routeManifests ? { manifest: {
