@@ -21,7 +21,7 @@ export function BatchPanel({ view, refresh, refreshing, disabled, notice, servic
   return (
     <section className="panel batch-panel" aria-labelledby="batch-title">
       <div className="section-heading">
-        <h2 id="batch-title">Рабочая партия</h2>
+        <h2 id="batch-title">Состав партии</h2>
         <button className="secondary" type="button" onClick={refresh} title="Обновить состав партии"
           disabled={disabled || view.kind === 'loading' || refreshing}>{refreshing ? 'Обновляем…' : 'Обновить'}</button>
       </div>

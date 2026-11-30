@@ -93,7 +93,7 @@ export function ArchivePanel({ service, revision, onChanged, containers, onOpenC
 
   return (
     <section className="panel archive-panel" aria-labelledby="archive-title">
-      <h2 id="archive-title">Архив документов</h2>
+      <h2 id="archive-title">Поиск документов</h2>
       <form ref={form} onSubmit={search}>
         <div className="archive-filters">
           <label>ШИ ёмкости<input name="containerId" className="barcode" inputMode="numeric" /></label>
