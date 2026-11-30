@@ -4,7 +4,7 @@ import type {
   EditableShipmentFields, OperatorConfirmation, ShipmentCard, ShipmentReadinessStatus, ShipmentType, SourceConflict,
 } from '../../common/assembly.ts';
 import { editableFieldErrors, fieldLabels, formatReadiness, sourceLabels, typeLabels } from './assembly-display.ts';
-import { deadlineToFields, deviceTimeZone, makeStorageDeadline, timeZones } from './storage-deadline.ts';
+import { deadlineToFields, deviceTimeZone, formatDeadlineInput, makeStorageDeadline, timeZones } from './storage-deadline.ts';
 
 export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: {
   card: ShipmentCard;
@@ -35,6 +35,24 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   const firstInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLElement>(null);
   useEffect(() => { firstInput.current?.focus(); }, []);
+
+  function updateDeadlineInput(input: HTMLInputElement, kind: 'date' | 'time', deleting: boolean) {
+    const cursor = input.selectionStart ?? input.value.length;
+    const atEnd = cursor === input.value.length;
+    const digitCount = input.value.slice(0, cursor).replace(/\D/g, '').length;
+    const formatted = formatDeadlineInput(input.value, kind, deleting);
+    if (kind === 'date') setStorageDate(formatted);
+    else setStorageTime(formatted);
+    setStorageHint(undefined);
+    let position = 0;
+    let seen = 0;
+    while (position < formatted.length && seen < digitCount) {
+      if (/\d/.test(formatted[position])) seen++;
+      position++;
+    }
+    if (atEnd) position = formatted.length;
+    requestAnimationFrame(() => { if (document.activeElement === input) input.setSelectionRange(position, position); });
+  }
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -187,11 +205,11 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                   <div className="storage-deadline-fields">
                     <label>Дата: ГГГГ-ММ-ДД
                       <input type="text" inputMode="numeric" placeholder="ГГГГ-ММ-ДД" value={storageDate} aria-invalid={storageHint ? true : undefined} aria-describedby={storageHint ? 'storage-error' : undefined}
-                        onChange={(event) => { setStorageDate(event.target.value); setStorageHint(undefined); }} />
+                        onChange={(event) => updateDeadlineInput(event.currentTarget, 'date', (event.nativeEvent as InputEvent).inputType?.startsWith('delete') ?? false)} />
                     </label>
                     <label>Время: ЧЧ:ММ
                       <input type="text" inputMode="numeric" placeholder="ЧЧ:ММ" value={storageTime} aria-invalid={storageHint ? true : undefined} aria-describedby={storageHint ? 'storage-error' : undefined}
-                        onChange={(event) => { setStorageTime(event.target.value); setStorageHint(undefined); }} />
+                        onChange={(event) => updateDeadlineInput(event.currentTarget, 'time', (event.nativeEvent as InputEvent).inputType?.startsWith('delete') ?? false)} />
                     </label>
                     <label>Часовой пояс
                       <select value={zone} onChange={(event) => { setZone(event.target.value); setStorageHint(undefined); }}>

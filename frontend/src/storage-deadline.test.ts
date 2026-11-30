@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { deadlineToFields, makeStorageDeadline } from './storage-deadline.ts';
+import { deadlineToFields, formatDeadlineInput, makeStorageDeadline } from './storage-deadline.ts';
+
+test('разделители добавляются при вводе и не мешают удалению', () => {
+  assert.equal(formatDeadlineInput('2026', 'date'), '2026-');
+  assert.equal(formatDeadlineInput('202611', 'date'), '2026-11-');
+  assert.equal(formatDeadlineInput('20261130', 'date'), '2026-11-30');
+  assert.equal(formatDeadlineInput('12', 'time'), '12:');
+  assert.equal(formatDeadlineInput('1230', 'time'), '12:30');
+  assert.equal(formatDeadlineInput('2026', 'date', true), '2026');
+  assert.equal(formatDeadlineInput('', 'time', true), '');
+});
 
 test('пустой срок оставляет данные источника; частичный или неверный ввод отклоняется', () => {
   assert.deepEqual(makeStorageDeadline('', '', 'Europe/Moscow'), {});
