@@ -1342,6 +1342,20 @@ details > form p + label {
   margin-top: auto;
 }
 
+.storage-deadline {
+  grid-column: 1 / -1;
+}
+
+.storage-deadline > p {
+  margin: 0 0 var(--space-2);
+}
+
+.storage-deadline-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--space-3);
+}
+
 .archive-panel form,
 .transfer-controls {
   margin-block: var(--space-3);

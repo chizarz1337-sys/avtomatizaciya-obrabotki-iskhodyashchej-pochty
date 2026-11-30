@@ -1,0 +1,21 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { deadlineToFields, makeStorageDeadline } from './storage-deadline.ts';
+
+test('пустой срок оставляет данные источника; частичный или неверный ввод отклоняется', () => {
+  assert.deepEqual(makeStorageDeadline('', '', 'Europe/Moscow'), {});
+  for (const [date, time, zone] of [['2026-11-30', '', 'UTC'], ['2026-02-30', '12:00', 'UTC'], ['2026-11-30', '25:00', 'UTC'], ['2026-11-30', '12:00', '']]) {
+    assert.ok(makeStorageDeadline(date, time, zone).error);
+  }
+});
+
+test('выбранный пояс определяет момент, а существующий срок отображается в этом поясе', () => {
+  assert.equal(makeStorageDeadline('2026-11-30', '12:30', 'Europe/Moscow').value, '2026-11-30T09:30:00.000Z');
+  assert.equal(makeStorageDeadline('2026-11-30', '12:30', 'Asia/Kolkata').value, '2026-11-30T07:00:00.000Z');
+  assert.deepEqual(deadlineToFields('2026-11-30T09:30:12+00:00', 'Europe/Moscow'), { date: '2026-11-30', time: '12:30' });
+});
+
+test('несуществующее и неоднозначное время при переводе часов отклоняется', () => {
+  assert.ok(makeStorageDeadline('2026-03-08', '02:30', 'America/New_York').error);
+  assert.ok(makeStorageDeadline('2026-11-01', '01:30', 'America/New_York').error);
+});
