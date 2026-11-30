@@ -1,3 +1,16 @@
+export function formatDeadlineInput(value: string, kind: 'date' | 'time', deleting = false): string {
+  const digits = value.replace(/\D/g, '').slice(0, kind === 'date' ? 8 : 4);
+  const cuts = kind === 'date' ? [4, 6] : [2];
+  const separator = kind === 'date' ? '-' : ':';
+  let formatted = '';
+  for (let index = 0; index < digits.length; index++) {
+    if (cuts.includes(index)) formatted += separator;
+    formatted += digits[index];
+  }
+  if (!deleting && cuts.includes(digits.length)) formatted += separator;
+  return formatted;
+}
+
 export function deviceTimeZone(): string {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
 }
