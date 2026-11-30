@@ -25,7 +25,7 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   const [zone, setZone] = useState(() => deviceTimeZone());
   const initialStorage = card.operatorConfirmation?.storageEndsAt ?? '';
   const [initialZone] = useState(zone);
-  const [initialFields] = useState(() => deadlineToFields(initialStorage, zone || 'UTC'));
+  const [initialFields] = useState(() => deadlineToFields(initialStorage, zone || 'UTC+00:00'));
   const [storageDate, setStorageDate] = useState(initialFields.date);
   const [storageTime, setStorageTime] = useState(initialFields.time);
   const hasStorageInput = Boolean(storageDate || storageTime);
@@ -211,13 +211,14 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                       <input type="text" inputMode="numeric" placeholder="ЧЧ:ММ" value={storageTime} aria-invalid={storageHint ? true : undefined} aria-describedby={storageHint ? 'storage-error' : undefined}
                         onChange={(event) => updateDeadlineInput(event.currentTarget, 'time', (event.nativeEvent as InputEvent).inputType?.startsWith('delete') ?? false)} />
                     </label>
-                    <label>Часовой пояс
+                    <label>Часовой пояс (смещение UTC)
                       <select value={zone} onChange={(event) => { setZone(event.target.value); setStorageHint(undefined); }}>
                         {!zone && <option value="">Выберите часовой пояс</option>}
-                        {timeZones(zone).map((item) => <option key={item} value={item}>{item}</option>)}
+                        {timeZones().map((item) => <option key={item} value={item}>{item}</option>)}
                       </select>
                     </label>
                   </div>
+                  <p className="muted">Проверьте смещение для даты срока: перевод часов автоматически не учитывается.</p>
                   {storageHint && <span id="storage-error" className="field-error" role="alert">{storageHint}</span>}
                 </div>
                 {hasStorageDeadline && <p className="muted">Действующий срок блокирует вложение. При возврате или досыле проверьте операцию входящей почты.</p>}

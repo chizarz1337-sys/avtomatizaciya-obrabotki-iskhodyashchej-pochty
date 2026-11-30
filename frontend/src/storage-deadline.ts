@@ -11,22 +11,39 @@ export function formatDeadlineInput(value: string, kind: 'date' | 'time', deleti
   return formatted;
 }
 
-export function deviceTimeZone(): string {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+function formatOffset(minutes: number): string {
+  const sign = minutes < 0 ? '-' : '+';
+  const absolute = Math.abs(minutes);
+  return `UTC${sign}${String(Math.floor(absolute / 60)).padStart(2, '0')}:${String(absolute % 60).padStart(2, '0')}`;
 }
 
-export function timeZones(current: string): string[] {
-  const supported = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
-  return [...new Set(['UTC', current, ...supported].filter(Boolean))];
+const offsetMinutes = [
+  ...Array.from({ length: 27 }, (_, index) => (index - 12) * 60),
+  -570, -210, 210, 270, 330, 345, 390, 525, 570, 630, 765, 825,
+].sort((a, b) => a - b);
+
+export function timeZones(): string[] {
+  return offsetMinutes.map(formatOffset);
+}
+
+function parseOffset(zone: string): number | undefined {
+  const match = /^UTC([+-])(\d{2}):(\d{2})$/.exec(zone);
+  if (!match) return undefined;
+  const result = (Number(match[2]) * 60 + Number(match[3])) * (match[1] === '-' ? -1 : 1);
+  return offsetMinutes.includes(result) && formatOffset(result) === zone ? result : undefined;
+}
+
+export function deviceTimeZone(): string {
+  const offset = -new Date().getTimezoneOffset();
+  return offsetMinutes.includes(offset) ? formatOffset(offset) : '';
 }
 
 export function deadlineToFields(value: string | null | undefined, zone: string): { date: string; time: string } {
-  if (!value || !Number.isFinite(Date.parse(value)) || !zone) return { date: '', time: '' };
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
-    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
-    return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
-  } catch { return { date: '', time: '' }; }
+  const offset = parseOffset(zone);
+  if (!value || !Number.isFinite(Date.parse(value)) || offset === undefined) return { date: '', time: '' };
+  const adjusted = new Date(Date.parse(value) + offset * 60000);
+  if (!Number.isFinite(adjusted.getTime())) return { date: '', time: '' };
+  return { date: adjusted.toISOString().slice(0, 10), time: adjusted.toISOString().slice(11, 16) };
 }
 
 export function makeStorageDeadline(date: string, time: string, zone: string): { value?: string; error?: string } {
@@ -40,25 +57,11 @@ export function makeStorageDeadline(date: string, time: string, zone: string): {
   local.setUTCFullYear(year, month - 1, day);
   local.setUTCHours(hour, minute, 0, 0);
   if (year < 1 || local.getUTCFullYear() !== year || local.getUTCMonth() !== month - 1 || local.getUTCDate() !== day) return { error: 'Укажите существующую дату.' };
-  if (!zone) return { error: 'Выберите часовой пояс.' };
+  const offset = parseOffset(zone);
+  if (offset === undefined) return { error: 'Выберите действующий часовой пояс.' };
   try {
-    const base = local.getTime();
-    const offsets = new Set<number>();
-    const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-    for (const delta of [-172800000, 0, 172800000]) {
-      const timestamp = base + delta;
-      const parts = formatter.formatToParts(new Date(timestamp));
-      const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
-      const zoned = new Date(0);
-      zoned.setUTCFullYear(get('year'), get('month') - 1, get('day'));
-      zoned.setUTCHours(get('hour'), get('minute'), get('second'), 0);
-      offsets.add(zoned.getTime() - timestamp);
-    }
-    const candidates = [...offsets].map((offset) => base - offset).filter((timestamp) => {
-      const fields = deadlineToFields(new Date(timestamp).toISOString(), zone);
-      return fields.date === date && fields.time === time;
-    });
-    if (candidates.length !== 1) return { error: candidates.length ? 'Это время встречается дважды из-за перевода часов. Укажите другое время.' : 'Такого времени в выбранном часовом поясе нет.' };
-    return { value: new Date(candidates[0]).toISOString() };
-  } catch { return { error: 'Выберите действующий часовой пояс.' }; }
+    return { value: new Date(local.getTime() - offset * 60000).toISOString() };
+  } catch {
+    return { error: 'Укажите дату в допустимом диапазоне.' };
+  }
 }
