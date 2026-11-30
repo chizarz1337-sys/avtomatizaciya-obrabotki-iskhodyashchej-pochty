@@ -61,7 +61,7 @@ export function OpenContainerForm({ disabled, onOpen }: { disabled: boolean; onO
   return (
     <details className="container-controls">
       <summary>Открыть ёмкость</summary>
-      <form onSubmit={(event) => {
+      <form noValidate onSubmit={(event) => {
         event.preventDefault();
         if (model) onOpen({ directionId, group, modelId: model.id });
       }}>
@@ -102,7 +102,7 @@ export function EditContainerForm({ container, service, run, disabled }: {
   return <div className="container-controls">
     {choices.length > 0 && <details>
       <summary>Изменить модель</summary>
-      <form onSubmit={(event) => { event.preventDefault(); if (model) run(
+      <form noValidate onSubmit={(event) => { event.preventDefault(); if (model) run(
         () => service.changeContainerModel({ ...command, modelId: model.id }), 'Модель тары изменена.'); }}>
         <fieldset disabled={disabled}>
           <label>Новая модель<select value={modelId} onChange={(event) => setModelId(event.target.value)}>
@@ -142,7 +142,7 @@ export function PlacementControls({ container, containers, placement, service, r
   return (
     <details className="container-controls">
       <summary>Действия с вложением</summary>
-      <form onSubmit={(event) => {
+      <form noValidate onSubmit={(event) => {
         event.preventDefault();
         if (target && fits) run(() => service.movePlacement({ ...command, target: reference(target) }),
           `Отправление перенесено в ёмкость ${target.id}.`);
@@ -185,7 +185,7 @@ export function CloseContainerForm({ container, service, run, disabled }: {
   return (
     <details className="container-controls">
       <summary>Закрыть ёмкость</summary>
-      <form onSubmit={(event) => {
+      <form noValidate onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const sealNumber = String(data.get('seal') ?? '').trim();

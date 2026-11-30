@@ -29,6 +29,7 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
   }>();
   const [override, setOverride] = useState<RemainderConfirmation>();
   const [draftReason, setDraftReason] = useState('');
+  const [reopenAsked, setReopenAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const activeAction = useRef(false);
   const report = (message: string, error = false) => setStatus({ message, error });
@@ -62,6 +63,7 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
   }
 
   const record = view?.records.find(({ snapshot }) => selected?.documentId === snapshot.id && selected.version === snapshot.version);
+  useEffect(() => { setReopenAsked(false); }, [record?.snapshot.id, record?.snapshot.version]);
   const pending = record?.attempts.find(({ status }) => status === 'pending');
   const correctablePlace = record?.current && record.snapshot.kind === 'label' ? record.snapshot.place : undefined;
   const transferred = Boolean(view?.transfer);
@@ -266,22 +268,33 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
               </button>
             )}
             {correctablePlace && !transferred && (
-              <button type="button" className="secondary" disabled={locked} onClick={() => {
-                if (!window.confirm('Открыть ёмкость для исправления? Ярлык и накладную потребуется сформировать заново.')) return;
-                void run(async () => {
-                  const result = await service.reopenForCorrection(batchId, {
-                    containerId: correctablePlace.containerId, containerRevision: correctablePlace.revision,
-                  });
-                  if (!result.ok) {
-                    report(errorMessage(result.error), true);
-                    await refresh();
-                    return;
-                  }
-                  setView(result.value);
-                  onDocumentsChanged();
-                  onCorrected();
-                });
-              }}>Вернуть ёмкость на исправление</button>
+              <button type="button" className="secondary" disabled={locked || reopenAsked}
+                onClick={() => setReopenAsked(true)}>Вернуть ёмкость на исправление</button>
+            )}
+            {reopenAsked && correctablePlace && (
+              <section className="notice info" aria-labelledby="reopen-title">
+                <h3 id="reopen-title">Открыть ёмкость для исправления?</h3>
+                <p>Ярлык и накладную потребуется сформировать заново.</p>
+                <div className="container-actions">
+                  <button type="button" disabled={locked} onClick={() => {
+                    setReopenAsked(false);
+                    void run(async () => {
+                      const result = await service.reopenForCorrection(batchId, {
+                        containerId: correctablePlace.containerId, containerRevision: correctablePlace.revision,
+                      });
+                      if (!result.ok) {
+                        report(errorMessage(result.error), true);
+                        await refresh();
+                        return;
+                      }
+                      setView(result.value);
+                      onDocumentsChanged();
+                      onCorrected();
+                    });
+                  }}>Подтвердить открытие</button>
+                  <button type="button" className="secondary" onClick={() => setReopenAsked(false)}>Отмена</button>
+                </div>
+              </section>
             )}
           </div>
           {!record.current && <p role="status">Эта версия хранится в истории. Сформируйте актуальные документы после закрытия ёмкостей.</p>}

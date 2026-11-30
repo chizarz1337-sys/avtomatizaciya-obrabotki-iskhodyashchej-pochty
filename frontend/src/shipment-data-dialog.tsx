@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type {
   EditableShipmentFields, OperatorConfirmation, ShipmentCard, ShipmentReadinessStatus, ShipmentType, SourceConflict,
 } from '../../common/assembly.ts';
-import { fieldLabels, formatReadiness, sourceLabels, typeLabels } from './assembly-display.ts';
+import { editableFieldErrors, fieldLabels, formatReadiness, sourceLabels, typeLabels } from './assembly-display.ts';
 
 export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: {
   card: ShipmentCard;
@@ -18,6 +18,8 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   const [readiness, setReadiness] = useState<'' | ShipmentReadinessStatus>(card.operatorConfirmation?.readiness ?? '');
   const [type, setType] = useState<'' | ShipmentType>(card.operatorConfirmation?.type ?? '');
   const [storage, setStorage] = useState(card.operatorConfirmation?.storageEndsAt ?? '');
+  const [errors, setErrors] = useState<Partial<Record<keyof EditableShipmentFields, string>>>({});
+  const [storageHint, setStorageHint] = useState<string>();
   const firstInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLElement>(null);
   useEffect(() => { firstInput.current?.focus(); }, []);
@@ -59,6 +61,12 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const next = editableFieldErrors({ kind, destinationPostalCode: postalCode, weightGrams: weight });
+    const storageProblem = storage.trim() && !Number.isFinite(Date.parse(storage.trim()))
+      ? 'Срок — дата в формате ISO, например 2026-11-28T18:00:00+03:00.' : undefined;
+    setErrors(next);
+    setStorageHint(storageProblem);
+    if (Object.keys(next).length || storageProblem) return;
     const confirmation: Omit<OperatorConfirmation, 'confirmedAt'> = {};
     if (readiness) confirmation.readiness = readiness;
     if (type) confirmation.type = type;
@@ -118,17 +126,23 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
               ))}</ul>
             </div>
           )}
-          <form id="shipment-data-form" onSubmit={submit}>
+          <form id="shipment-data-form" onSubmit={submit} noValidate>
             <fieldset disabled={busy}>
               <div className="fields">
                 <label>Вид отправления
-                  <input ref={firstInput} value={kind} onChange={(event) => setKind(event.target.value)} required />
+                  <input ref={firstInput} value={kind} aria-invalid={errors.kind ? true : undefined}
+                    onChange={(event) => { setKind(event.target.value); setErrors((current) => ({ ...current, kind: undefined })); }} required />
+                  {errors.kind && <span className="field-error">{errors.kind}</span>}
                 </label>
                 <label>Индекс назначения
-                  <input value={postalCode} inputMode="numeric" onChange={(event) => setPostalCode(event.target.value)} required />
+                  <input value={postalCode} inputMode="numeric" aria-invalid={errors.destinationPostalCode ? true : undefined}
+                    onChange={(event) => { setPostalCode(event.target.value); setErrors((current) => ({ ...current, destinationPostalCode: undefined })); }} required />
+                  {errors.destinationPostalCode && <span className="field-error">{errors.destinationPostalCode}</span>}
                 </label>
                 <label>Масса, г
-                  <input type="number" min={1} value={weight} onChange={(event) => setWeight(event.target.value)} required />
+                  <input type="number" min={1} value={weight} aria-invalid={errors.weightGrams ? true : undefined}
+                    onChange={(event) => { setWeight(event.target.value); setErrors((current) => ({ ...current, weightGrams: undefined })); }} required />
+                  {errors.weightGrams && <span className="field-error">{errors.weightGrams}</span>}
                 </label>
                 <label>Готовность к отправке
                   <select value={readiness} onChange={(event) => setReadiness(event.target.value as '' | ShipmentReadinessStatus)}>
@@ -148,7 +162,9 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                 </label>
                 <label>Срок хранения (ISO, пусто — как в источниках)
                   <input value={storage} placeholder="2026-11-28T18:00:00+03:00"
-                    onChange={(event) => setStorage(event.target.value)} />
+                    aria-invalid={storageHint ? true : undefined}
+                    onChange={(event) => { setStorage(event.target.value); setStorageHint(undefined); }} />
+                  {storageHint && <span className="field-error">{storageHint}</span>}
                 </label>
               </div>
             </fieldset>

@@ -7,7 +7,7 @@ import type {
 } from '../../common/assembly.ts';
 import { fitsDirectionAndGroup, projectContainerGross } from '../../backend/container-placement-rules.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
-import { directionName, fieldLabels, formatMass, shipmentError, storageError } from './assembly-display.ts';
+import { directionName, editableFieldErrors, fieldLabels, formatMass, shipmentError, storageError } from './assembly-display.ts';
 import type { ShipmentDraft } from './assembly-display.ts';
 import { BatchPanel } from './batch-panel.tsx';
 import { DocumentsPanel } from './documents-panel.tsx';
@@ -80,6 +80,8 @@ export function AssemblyWorkspace() {
   const [overflowModel, setOverflowModel] = useState('');
   const [busy, setBusy] = useState<'lookup' | 'registration' | 'prepare' | 'confirm' | 'container' | 'save'>();
   const [notice, setNotice] = useState<Notice>();
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof EditableShipmentFields, string>>>({});
+  const [batchRefreshing, setBatchRefreshing] = useState(false);
   const [batchNotice, setBatchNotice] = useState<Notice>();
   const [routeEdits, setRouteEdits] = useState<Partial<Record<string, RouteFormDraft>>>({});
   const [archiveRevision, setArchiveRevision] = useState(0);
@@ -94,7 +96,9 @@ export function AssemblyWorkspace() {
 
   const refreshBatch = useCallback(async () => {
     const id = ++batchRequestId.current;
-    setBatch({ kind: 'loading' });
+    // Прежний состав остаётся на экране, пока идёт обновление: список не схлопывается.
+    setBatch((current) => (current.kind === 'ready' ? current : { kind: 'loading' }));
+    setBatchRefreshing(true);
     try {
       const result = await service.getBatch(batchQuery);
       if (id !== batchRequestId.current) return;
@@ -103,6 +107,8 @@ export function AssemblyWorkspace() {
         : { kind: 'error', message: 'Рабочая партия не найдена. Обновите список.' });
     } catch {
       if (id === batchRequestId.current) setBatch({ kind: 'error', message: storageError });
+    } finally {
+      if (id === batchRequestId.current) setBatchRefreshing(false);
     }
   }, []);
 
@@ -170,6 +176,7 @@ export function AssemblyWorkspace() {
       setBarcode(result.value.shipment.barcode);
       setCard(result.value);
       setDraft(draftFromCard(result.value));
+      setFieldErrors({});
       const verified = verifiedFromLookup(result.value);
       if (verified) {
         // Keep the scanner input active. A second Enter may be part of the scan.
@@ -293,6 +300,13 @@ export function AssemblyWorkspace() {
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!card || card.shipment.type === 'unverified' || busy || writing.current) return;
+    const errors = editableFieldErrors(draft);
+    setFieldErrors(errors);
+    const firstInvalid = editableFields.find((field) => errors[field]);
+    if (firstInvalid) {
+      fields.current[firstInvalid]?.focus();
+      return;
+    }
     const id = ++requestId.current;
     setOffer(undefined);
     setOverflow(undefined);
@@ -415,7 +429,8 @@ export function AssemblyWorkspace() {
           ))}
         </nav>
         <div className="topbar-tools">
-          <span className="demo-label"><span className="demo-dot" aria-hidden="true" />Демо · вымышленные данные</span>
+          <span className="demo-label" title="Демо работает на вымышленных данных; реальные файлы не публикуются">
+            <span className="demo-dot" aria-hidden="true" />Демо · вымышленные данные</span>
           <ThemeSelector />
         </div>
       </div></header>
@@ -426,10 +441,11 @@ export function AssemblyWorkspace() {
         <div id="screen-assembly" className="workspace" hidden={activeScreen !== 'assembly'}>
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
-            <form className="scan-form" onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
+            <form className="scan-form" noValidate onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
               <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
               <div className="scan-row">
                 <input id="barcode" ref={scanInput} className="barcode" value={barcode} autoFocus required
+                  placeholder="I000000000001" title="Наведите сканер или введите номер вручную и нажмите Enter"
                   autoComplete="off" spellCheck={false} readOnly={scanLocked}
                   onChange={(event) => {
                     if (writing.current) return;
@@ -515,15 +531,14 @@ export function AssemblyWorkspace() {
                 <ShipmentCardDetails card={card} draftPostalCode={draft.destinationPostalCode} />
                 <div className="container-actions">
                   <button ref={dataButton} type="button" className="secondary" disabled={busy !== undefined}
+                    title="Все данные отправления и значения источников"
                     aria-haspopup="dialog" aria-expanded={dataOpen}
                     onClick={() => setDataOpen(true)}>Открыть данные</button>
                 </div>
                 {dataOpen && <ShipmentDataDialog card={card.shipment} conflicts={card.conflicts} busy={busy === 'save'}
                   onSave={(verified, confirmation) => void saveShipmentData(verified, confirmation)}
                   onCancel={() => { setDataOpen(false); dataButton.current?.focus(); }} />}
-                <form className="placement-form" onSubmit={prepare} onInvalid={() => {
-                  fail('Проверьте выделенные поля, затем подберите ёмкость.');
-                }}>
+                <form className="placement-form" onSubmit={prepare} noValidate>
                   <fieldset disabled={busy !== undefined || card.shipment.type === 'unverified'}>
                     <div className="fields">
                       {editableFields.map((field) => (
@@ -532,16 +547,20 @@ export function AssemblyWorkspace() {
                             type={field === 'weightGrams' ? 'number' : 'text'}
                             inputMode={field === 'kind' ? 'text' : 'numeric'}
                             min={field === 'weightGrams' ? 1 : undefined} required
+                            aria-invalid={fieldErrors[field] ? true : undefined}
                             value={draft[field]} onChange={(event) => {
                               setDraft({ ...draft, [field]: event.target.value });
+                              setFieldErrors((current) => ({ ...current, [field]: undefined }));
                               setOffer(undefined);
                               setOverflow(undefined);
                               setNotice(undefined);
                             }} />
+                          {fieldErrors[field] && <span className="field-error">{fieldErrors[field]}</span>}
                         </label>
                       ))}
                     </div>
-                    <button>{busy === 'prepare' ? 'Подбираем…' : 'Подобрать ёмкость'}</button>
+                    <button title="Проверить данные и предложить ёмкость по плану маршрутов">
+                      {busy === 'prepare' ? 'Подбираем…' : 'Подобрать ёмкость'}</button>
                   </fieldset>
                 </form>
               </div>
@@ -549,7 +568,7 @@ export function AssemblyWorkspace() {
           </section>
         </div>
         <div id="screen-batch" className="screen-batch" hidden={activeScreen !== 'batch'}>
-          <BatchPanel view={batch} refresh={() => void refreshBatch()} disabled={busy !== undefined}
+          <BatchPanel view={batch} refresh={() => void refreshBatch()} refreshing={batchRefreshing} disabled={busy !== undefined}
             notice={batchNotice} service={service} run={(action, success) => void runContainerAction(action, success)}
             onOpen={openContainer} />
         </div>

@@ -47,3 +47,15 @@ export function shipmentError(error: LookupError | PlacementError | RegisterShip
 }
 
 export type ShipmentDraft = Record<keyof EditableShipmentFields, string>;
+
+// Подсказки формата прямо под полями вместо системных «пузырей» браузера.
+export function editableFieldErrors(draft: ShipmentDraft): Partial<Record<keyof EditableShipmentFields, string>> {
+  const errors: Partial<Record<keyof EditableShipmentFields, string>> = {};
+  if (!draft.kind.trim()) errors.kind = 'Укажите вид отправления.';
+  if (!/^\d{6}$/.test(draft.destinationPostalCode.trim())) errors.destinationPostalCode = 'Индекс — шесть цифр, например 101000.';
+  const weight = Number(draft.weightGrams);
+  if (!draft.weightGrams.trim() || !Number.isSafeInteger(weight) || weight <= 0) {
+    errors.weightGrams = 'Масса — целое число граммов больше нуля.';
+  }
+  return errors;
+}

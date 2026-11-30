@@ -8,9 +8,10 @@ import type { RunContainerAction } from './container-controls.tsx';
 
 export type BatchView = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; batch: BatchSnapshot };
 
-export function BatchPanel({ view, refresh, disabled, notice, service, run, onOpen }: {
+export function BatchPanel({ view, refresh, refreshing, disabled, notice, service, run, onOpen }: {
   view: BatchView;
   refresh: () => void;
+  refreshing?: boolean;
   disabled: boolean;
   notice?: { tone: 'error' | 'success' | 'info'; text: string };
   service: AssemblyService;
@@ -21,7 +22,8 @@ export function BatchPanel({ view, refresh, disabled, notice, service, run, onOp
     <section className="panel batch-panel" aria-labelledby="batch-title">
       <div className="section-heading">
         <h2 id="batch-title">Рабочая партия</h2>
-        <button className="secondary" type="button" onClick={refresh} disabled={disabled || view.kind === 'loading'}>Обновить</button>
+        <button className="secondary" type="button" onClick={refresh} title="Обновить состав партии"
+          disabled={disabled || view.kind === 'loading' || refreshing}>{refreshing ? 'Обновляем…' : 'Обновить'}</button>
       </div>
       {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
       {view.kind === 'loading' && <p role="status">Загружаем партию…</p>}

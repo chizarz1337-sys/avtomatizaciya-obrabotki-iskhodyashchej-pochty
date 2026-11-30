@@ -71,39 +71,40 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --page: #151a20;
-  --surface: #202730;
-  --surface-2: #29333e;
-  --surface-3: #35414e;
+  /* Post Digital Black как поверхность, Sky как акцент, Craft и Metal в тёмных оттенках */
+  --page: #17181d;
+  --surface: #2b2d34;
+  --surface-2: #23252b;
+  --surface-3: #3a3d46;
 
-  --text: #f1f4f7;
-  --muted: #c0cbd5;
-  --line: #8d9ba8;
-  --line-soft: #3c4753;
-  --focus: #a9d4ff;
+  --text: #f2f3f5;
+  --muted: #b6b9c2;
+  --line: #9a9da6;
+  --line-soft: #3a3d46;
+  --focus: #86bbff;
 
-  --action: #78b9ff;
-  --action-hover: #9dceff;
-  --action-text: #102334;
-  --link: #8cc5ff;
+  --action: #86bbff;
+  --action-hover: #a9d0ff;
+  --action-text: #17181d;
+  --link: #86bbff;
   --link-hover: #b3d8ff;
 
-  --info-bg: #193b58;
-  --info-text: #e0f0ff;
-  --info-line: #2f5f87;
+  --info-bg: #23252b;
+  --info-text: #f2f3f5;
+  --info-line: #86bbff;
 
   --danger: #ffb4ab;
   --danger-bg: #3a2320;
   --danger-line: #6b3a34;
-  --warning: #f4cc72;
-  --warning-bg: #3a2e17;
-  --warning-line: #665127;
-  --success: #9fe0b4;
-  --success-bg: #17301f;
-  --success-line: #2f5b40;
+  --warning: #e9e6df;
+  --warning-bg: #37322a;
+  --warning-line: #c5baa6;
+  --success: #86bbff;
+  --success-bg: #1d2a4a;
+  --success-line: #86bbff;
 
-  --topbar: #202730;
-  --topbar-line: #3c4753;
+  --topbar: #2b2d34;
+  --topbar-line: #3a3d46;
 }
 
 * {
@@ -252,7 +253,7 @@ a:hover {
   padding: 0 10px;
   border: 0;
   border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: 6px 6px 0 0;
   background: transparent;
   color: var(--muted);
   font-size: 13px;
@@ -262,8 +263,8 @@ a:hover {
 }
 
 .main-nav button:hover {
-  color: var(--link);
-  border-bottom-color: var(--line-soft);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .main-nav button[aria-current="page"] {
@@ -520,6 +521,16 @@ input[type="checkbox"] {
   outline-offset: 2px;
 }
 
+/* Плавные переходы состояний вместо резких скачков цвета */
+button,
+a,
+summary,
+input,
+select,
+textarea {
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
 label {
   display: block;
   color: var(--text);
@@ -534,6 +545,21 @@ label textarea {
   display: block;
   margin-top: var(--space-1);
   font-weight: 400;
+}
+
+/* Подсказка формата под полем и спокойная подсветка невалидного поля */
+.field-error {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 
 fieldset {
@@ -632,6 +658,25 @@ legend {
   border-color: var(--warning-line);
   border-left-color: var(--warning);
   color: var(--warning);
+}
+
+/* Появление уведомлений и раскрытых списков — мягкое, без рывка */
+.notice,
+.offer,
+details[open] > :not(summary) {
+  animation: rise 180ms ease;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .muted {
@@ -859,6 +904,10 @@ summary {
 
 summary::-webkit-details-marker {
   display: none;
+}
+
+summary:hover {
+  color: var(--link-hover);
 }
 
 summary::before {
@@ -1364,6 +1413,21 @@ button.icon-button svg {
 @media (prefers-reduced-motion: reduce) {
   summary::before {
     transition: none;
+  }
+
+  button,
+  a,
+  summary,
+  input,
+  select,
+  textarea {
+    transition: none;
+  }
+
+  .notice,
+  .offer,
+  details[open] > :not(summary) {
+    animation: none;
   }
 }
 
