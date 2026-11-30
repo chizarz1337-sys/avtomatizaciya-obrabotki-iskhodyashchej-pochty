@@ -1,9 +1,18 @@
 /*
  * Оформление рабочего места по брендбуку Почты России (Post Digital), см. common/BRANDBOOK.md.
- * Палитра Post Digital Blue/Sky/Black, Craft и Metal; гротеск Helvetica.
+ * Палитра Post Digital Blue/Sky/Black, Craft и Metal; шрифт цифровых носителей Golos Text.
  * Светлая и тёмная темы используют одну структуру токенов, поэтому компоненты
  * не задают собственные цвета. Печатные формы остаются на белой бумаге.
  */
+
+/* Корпоративный шрифт Golos Text (лицензия OFL рядом со шрифтом), переменная насыщенность 400–900. */
+@font-face {
+  font-family: "Golos Text";
+  src: url("./assets/fonts/GolosText-Variable.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   color-scheme: light;
@@ -62,7 +71,7 @@
 
   color: var(--text);
   background: var(--page);
-  font-family: "Helvetica Neue", Helvetica, Arial, "Noto Sans", "Liberation Sans", sans-serif;
+  font-family: "Golos Text", "Helvetica Neue", Helvetica, Arial, "Noto Sans", "Liberation Sans", sans-serif;
   font-size: 14px;
   line-height: 1.45;
   font-synthesis: none;
@@ -222,6 +231,7 @@ a:hover {
   display: block;
   width: auto;
   height: 34px;
+  color: var(--action);
 }
 
 .brand-name {
@@ -230,11 +240,9 @@ a:hover {
   font-weight: 600;
 }
 
-/* В тёмной теме логотип остаётся на белой подложке: брендбук разрешает только белый фон. */
+/* В тёмной теме знак белым на тёмном фоне — монохромная версия по примеру брендбука. */
 :root[data-theme="dark"] .brand-logo {
-  padding: 4px 6px;
-  border-radius: 6px;
-  background: #ffffff;
+  color: #ffffff;
 }
 
 .main-nav {
@@ -1057,6 +1065,8 @@ details > form p + label {
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-control);
   color: #2b2d34;
+  /* Печатные формы — нейтральный гротеск как в образцах; Golos задан для цифровых носителей. */
+  font-family: Arial, "Noto Sans", "Liberation Sans", sans-serif;
 }
 
 .print-document h3 {
