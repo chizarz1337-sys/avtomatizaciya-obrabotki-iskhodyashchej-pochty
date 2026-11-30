@@ -15,7 +15,10 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   const [kind, setKind] = useState(card.fields.kind ?? '');
   const [postalCode, setPostalCode] = useState(card.fields.destinationPostalCode ?? '');
   const [weight, setWeight] = useState(String(card.fields.weightGrams ?? ''));
-  const [readiness, setReadiness] = useState<'' | ShipmentReadinessStatus>(card.operatorConfirmation?.readiness ?? '');
+  const hasStorageDeadline = card.type === 'accepted' && Boolean(card.storageEndsAt || card.operatorConfirmation?.storageEndsAt);
+  const [readiness, setReadiness] = useState<'' | ShipmentReadinessStatus>(
+    hasStorageDeadline && card.operatorConfirmation?.readiness === 'ready' ? '' : card.operatorConfirmation?.readiness ?? '',
+  );
   const [reason, setReason] = useState(card.operatorConfirmation?.reason ?? '');
   const [type, setType] = useState<'' | ShipmentType>(card.operatorConfirmation?.type ?? '');
   const [storage, setStorage] = useState(card.operatorConfirmation?.storageEndsAt ?? '');
@@ -70,7 +73,7 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
     if (Object.keys(next).length || storageProblem) return;
     const confirmation: Omit<OperatorConfirmation, 'confirmedAt'> = {};
     if (readiness) confirmation.readiness = readiness;
-    if (readiness === 'ready') {
+    if (readiness === 'ready' || storage.trim()) {
       if (!reason.trim()) return;
       confirmation.reason = reason.trim();
     }
@@ -117,7 +120,8 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                 {card.operatorConfirmation.readiness ? `готовность: ${formatReadiness(card.operatorConfirmation.readiness)}; ` : ''}
                 {card.operatorConfirmation.type ? `тип: ${typeLabels[card.operatorConfirmation.type]}; ` : ''}
                 {card.operatorConfirmation.storageEndsAt !== undefined
-                  ? `срок: ${card.operatorConfirmation.storageEndsAt ?? 'нет'}; ` : ''}
+                  ? `срок: ${card.operatorConfirmation.previousStorageEndsAt ?? 'неизвестен'} → ${card.operatorConfirmation.storageEndsAt ?? 'нет'} · ` : ''}
+                {card.operatorConfirmation.reason && `${card.operatorConfirmation.reason} · `}
                 {card.operatorConfirmation.confirmedAt}
               </dd>
             </>}
@@ -152,12 +156,12 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                 <label>Готовность к отправке
                   <select value={readiness} onChange={(event) => setReadiness(event.target.value as '' | ShipmentReadinessStatus)}>
                     <option value="">как в источниках</option>
-                    <option value="ready">подтверждаю: готово</option>
+                    {!hasStorageDeadline && <option value="ready">подтверждаю: готово</option>}
                     <option value="not-ready">подтверждаю: не готово</option>
                     <option value="cancelled">подтверждаю: отменено</option>
                   </select>
                 </label>
-                {readiness === 'ready' && <label>Основание ручного допуска
+                {(readiness === 'ready' || storage.trim()) && <label>Основание подтверждения
                   <input value={reason} onChange={(event) => setReason(event.target.value)} required />
                 </label>}
                 <label>Тип отправления
@@ -168,19 +172,20 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                     <option value="returned">возвращаемое</option>
                   </select>
                 </label>
-                <label>Срок хранения (ISO, пусто — как в источниках)
+                <label>Уточнить срок хранения (ISO, пусто — как в источниках)
                   <input value={storage} placeholder="2026-11-28T18:00:00+03:00"
                     aria-invalid={storageHint ? true : undefined}
                     onChange={(event) => { setStorage(event.target.value); setStorageHint(undefined); }} />
                   {storageHint && <span className="field-error">{storageHint}</span>}
                 </label>
+                {hasStorageDeadline && <p className="muted">Действующий срок блокирует вложение. При возврате или досыле проверьте операцию входящей почты.</p>}
               </div>
             </fieldset>
           </form>
         </div>
         <footer className="modal-actions">
           <button type="button" className="secondary" disabled={busy} onClick={onCancel}>Отмена</button>
-          <button type="submit" form="shipment-data-form" disabled={busy || readiness === 'ready' && !reason.trim()}>
+          <button type="submit" form="shipment-data-form" disabled={busy || (readiness === 'ready' || Boolean(storage.trim())) && !reason.trim()}>
             {busy ? 'Сохраняем…' : 'Сохранить изменения'}
           </button>
         </footer>

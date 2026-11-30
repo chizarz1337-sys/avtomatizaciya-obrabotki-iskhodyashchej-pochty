@@ -24,12 +24,12 @@ test('индекс из интервала плана ведёт отправл�
   const eastBox = unwrap(await service.openContainer({ batchId, directionId: 'demo-east', group: 'ПО', modelId: 'demo-box' })).containers[0];
   const preparedEast = unwrap(await service.preparePlacement(eastCommand));
   assert.equal(preparedEast.container.id, eastBox.id);
-  for (const destinationPostalCode of ['301001', '301099']) {
+  for (const destinationPostalCode of ['214000', '301001', '416550']) {
     const boundary = await service.preparePlacement({ ...eastCommand, verified: { ...eastCommand.verified, destinationPostalCode } });
     assert.equal(unwrap(boundary).container.id, eastBox.id);
   }
   const outside = await service.preparePlacement({ ...eastCommand,
-    verified: { ...eastCommand.verified, destinationPostalCode: '301100' } });
+    verified: { ...eastCommand.verified, destinationPostalCode: '416551' } });
   assert.equal(!outside.ok && outside.error.code, 'ROUTE_NOT_FOUND');
   const placedEast = unwrap(await service.confirmPlacement({ ...eastCommand,
     containerId: eastBox.id, containerRevision: eastBox.revision }));
@@ -41,9 +41,13 @@ test('индекс из интервала плана ведёт отправл�
     verified: { kind: 'Письмо 1 класса', destinationPostalCode: '190150', weightGrams: 90 } };
   const preparedWest = unwrap(await service.preparePlacement(westCommand));
   assert.equal(preparedWest.container.id, westBox.id);
-  const overlap = await service.preparePlacement({ ...westCommand,
-    verified: { ...westCommand.verified, destinationPostalCode: '301001' } });
-  assert.equal(unwrap(overlap).container.id, westBox.id);
+  for (const destinationPostalCode of ['187000', '200996']) {
+    const boundary = await service.preparePlacement({ ...westCommand, verified: { ...westCommand.verified, destinationPostalCode } });
+    assert.equal(unwrap(boundary).container.id, westBox.id);
+  }
+  const withoutRule = await service.preparePlacement({ ...westCommand,
+    verified: { ...westCommand.verified, destinationPostalCode: '301001', kind: 'Мелкий пакет' } });
+  assert.equal(!withoutRule.ok && withoutRule.error.code, 'ROUTE_NOT_FOUND');
   unwrap(await service.confirmPlacement({ ...westCommand, containerId: westBox.id, containerRevision: westBox.revision }));
 
   const batch = unwrap(await service.getBatch({ batchId }));

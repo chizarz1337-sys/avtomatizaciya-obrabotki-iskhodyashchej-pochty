@@ -29,25 +29,36 @@ export function shipmentReadinessIssue(
   const confirmation = shipment.operatorConfirmation;
   const conflicts = resolved?.conflicts.filter(({ field }) => {
     if (field === 'type') return confirmation?.type === undefined;
-    if (field === 'storageEndsAt') return confirmation?.storageEndsAt === undefined;
+    if (field === 'storageEndsAt') return !confirmation?.storageEndsAt || !confirmation.reason?.trim();
     if (field === 'readiness') return confirmation?.readiness === undefined;
     return false;
   });
   if (conflicts?.length) return { code: 'SOURCE_CONFLICT', conflicts };
   const current = resolved?.shipment ?? shipment;
   const type = confirmation?.type ?? current.type;
-  const storageEndsAt = confirmation?.storageEndsAt !== undefined ? confirmation.storageEndsAt : current.storageEndsAt;
+  const correctedDeadline = confirmation?.reason?.trim() ? confirmation.storageEndsAt : undefined;
+  const deadline = storageDeadline(correctedDeadline ?? current.storageEndsAt);
+  const acceptedInSource = current.type === 'accepted' || resolved?.conflicts.some(
+    ({ field, values }) => field === 'type' && values.some(({ value }) => value === 'accepted'),
+  );
   const readiness = confirmation?.readiness ?? resolved?.readiness;
+  if (readiness === 'not-ready') return { code: 'NOT_READY', reason: 'SOURCE_NOT_READY' };
+  if (readiness === 'cancelled') return { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' };
+  // Ручная смена типа или готовности не заменяет действующую операцию источника.
+  if ((acceptedInSource || type === 'accepted') && deadline > now && !current.incomingOperation) {
+    return { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' };
+  }
+  if (confirmation?.type && confirmation.type !== 'accepted' && confirmation.type !== resolved?.shipment.type
+    && current.incomingOperation?.type !== confirmation.type) {
+    return { code: 'NOT_READY', reason: 'INCOMING_OPERATION_REQUIRED' };
+  }
   if (confirmation?.readiness === undefined && shipment.incomingOperation !== undefined
     && (current.incomingOperation == null || current.incomingOperation.type !== type)) {
     return { code: 'NOT_READY', reason: resolved?.hasCancellation ? 'OPERATION_CANCELLED' : 'INCOMING_OPERATION_REQUIRED' };
   }
   if (readiness === 'ready') return;
-  if (readiness === 'not-ready') return { code: 'NOT_READY', reason: 'SOURCE_NOT_READY' };
-  if (readiness === 'cancelled') return { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' };
 
   if (current.incomingOperation) return;
-  const deadline = storageDeadline(storageEndsAt);
   if (type === 'accepted' && deadline <= now) return;
   if (confirmation?.readiness === undefined && resolved?.hasCancellation) return { code: 'NOT_READY', reason: 'OPERATION_CANCELLED' };
   if (type !== 'accepted') return;

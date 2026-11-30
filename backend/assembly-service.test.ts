@@ -505,9 +505,23 @@ test('подтверждение оператора проверяет реви�
   });
   assert.ok(ready.ok);
   const prepared = await service.preparePlacement(placementCommand(ready.value.shipment));
-  assert.ok(prepared.ok);
+  assert.deepEqual(prepared, { ok: false, error: { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' } });
+  const forged = await service.saveShipmentData({
+    shipmentId: shipment.id, shipmentRevision: ready.value.shipment.revision, verified,
+    confirmation: { type: 'forwarded', readiness: 'ready' },
+  });
+  assert.ok(forged.ok);
+  assert.deepEqual(await service.preparePlacement(placementCommand(forged.value.shipment)),
+    { ok: false, error: { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' } });
+  const corrected = await service.saveShipmentData({
+    shipmentId: shipment.id, shipmentRevision: forged.value.shipment.revision, verified,
+    confirmation: { storageEndsAt: demoAssembly.now, reason: 'Срок сверён с журналом' },
+  });
+  assert.ok(corrected.ok);
+  assert.equal(corrected.value.shipment.operatorConfirmation?.previousStorageEndsAt, shipment.storageEndsAt);
+  assert.ok((await service.preparePlacement(placementCommand(corrected.value.shipment))).ok);
   const cleared = await service.saveShipmentData({
-    shipmentId: shipment.id, shipmentRevision: ready.value.shipment.revision, verified, confirmation: null,
+    shipmentId: shipment.id, shipmentRevision: corrected.value.shipment.revision, verified, confirmation: null,
   });
   assert.ok(cleared.ok);
   const restored = await service.lookupShipment({ barcode: shipment.barcode });

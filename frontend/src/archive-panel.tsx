@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { BatchContainer } from '../../common/assembly.ts';
 import type { ArchiveQuery, DispatchService, DocumentRecord, PrintOutcome, TransferReceipt } from '../../common/documents.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
+import { filterArchivedContainers } from '../../backend/dispatch-archive.ts';
 import { storageError } from './assembly-display.ts';
 import { DocumentPreview } from './document-preview.tsx';
 import { documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
@@ -13,14 +14,16 @@ const pageSize = 12;
 type ArchiveRecord = DocumentRecord & { transfer?: TransferReceipt; includedInTransfer: boolean };
 type ArchiveView = { kind: 'loading' } | { kind: 'error'; message: string }
   | { kind: 'ready'; records: readonly ArchiveRecord[]; total: number };
+type ArchiveFilters = ArchiveQuery & { closedFrom?: string; closedTo?: string };
 
-function readFilters(form: HTMLFormElement): ArchiveQuery {
+function readFilters(form: HTMLFormElement): ArchiveFilters {
   const data = new FormData(form);
   const field = (name: string) => String(data.get(name) ?? '').trim() || undefined;
   const kind = field('kind');
   return {
     containerId: field('containerId'), manifestNumber: field('manifestNumber'),
     from: field('from'), to: field('to'), directionId: field('directionId'),
+    closedFrom: field('closedFrom'), closedTo: field('closedTo'),
     routeId: field('routeId'), kind: kind === 'manifest' || kind === 'label' ? kind : undefined,
   };
 }
@@ -32,7 +35,7 @@ export function ArchivePanel({ service, revision, onChanged, containers, onOpenC
   containers: readonly BatchContainer[];
   onOpenContainer: (id: string) => void;
 }) {
-  const [query, setQuery] = useState<ArchiveQuery>({});
+  const [query, setQuery] = useState<ArchiveFilters>({});
   const [refreshRevision, setRefreshRevision] = useState(0);
   const [view, setView] = useState<ArchiveView>({ kind: 'loading' });
   const [selectedRef, select] = useState<{ id: string; version: number }>();
@@ -60,11 +63,12 @@ export function ArchivePanel({ service, revision, onChanged, containers, onOpenC
     : undefined;
   const pendingAttempt = selected?.attempts.find(({ status: attemptStatus }) => attemptStatus === 'pending');
   const canPrintHere = Boolean(selected?.current && !selected?.transfer);
-  const foundContainers = query.containerId && !query.manifestNumber && !query.kind && !query.routeId && !query.from && !query.to
-    ? containers.filter(({ id, directionId }) => id === query.containerId && (!query.directionId || directionId === query.directionId))
-    : [];
+  const searchContainers = Boolean(query.containerId || query.directionId || query.closedFrom || query.closedTo);
+  const foundContainers = searchContainers ? filterArchivedContainers(containers, {
+    containerId: query.containerId, directionId: query.directionId, from: query.closedFrom, to: query.closedTo,
+  }) : [];
 
-  function applyQuery(filters: ArchiveQuery) {
+  function applyQuery(filters: ArchiveFilters) {
     select(undefined);
     setStatus(undefined);
     setView({ kind: 'loading' });
@@ -94,8 +98,10 @@ export function ArchivePanel({ service, revision, onChanged, containers, onOpenC
         <div className="archive-filters">
           <label>ШИ ёмкости<input name="containerId" className="barcode" inputMode="numeric" /></label>
           <label>Номер накладной<input name="manifestNumber" className="barcode" /></label>
-          <label>Дата с<input type="date" name="from" /></label>
-          <label>Дата по<input type="date" name="to" /></label>
+          <label>Дата формирования документа с<input type="date" name="from" /></label>
+          <label>Дата формирования документа по<input type="date" name="to" /></label>
+          <label>Дата закрытия ёмкости с<input type="date" name="closedFrom" /></label>
+          <label>Дата закрытия ёмкости по<input type="date" name="closedTo" /></label>
           <label>Направление
             <select name="directionId">
               <option value="">Все направления</option>
@@ -124,10 +130,12 @@ export function ArchivePanel({ service, revision, onChanged, containers, onOpenC
           }}>Сбросить фильтры</button>
         </div>
       </form>
-      {foundContainers.map(({ id, status: containerStatus }) => (
+      {foundContainers === null && <p role="alert">Проверьте период закрытия ёмкости.</p>}
+      {searchContainers && foundContainers?.length === 0 && <p role="status">Ёмкости не найдены.</p>}
+      {foundContainers?.map(({ id, status: containerStatus, closedAt }) => (
         <p key={id} className="container-actions">
           <button type="button" className="secondary" onClick={() => onOpenContainer(id)}>Ёмкость {id}</button>
-          <span>{containerStatus === 'closed' ? 'Закрыта' : 'Открыта'}</span>
+          <span>{containerStatus === 'closed' ? closedAt ? `Закрыта ${formatOfficeTime(closedAt)}` : 'Закрыта, дата неизвестна' : 'Открыта'}</span>
         </p>
       ))}
       {view.kind === 'loading' && <p role="status">Ищем документы…</p>}

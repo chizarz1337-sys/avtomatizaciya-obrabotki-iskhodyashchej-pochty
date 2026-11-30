@@ -208,10 +208,11 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       const resolved = await findById(command.shipmentId);
       if (resolved === undefined || resolved?.incomplete) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
       const { fields, invalid } = validateFields(command.verified);
-      const invalidFields: (keyof EditableShipmentFields | 'storageEndsAt')[] = [...invalid];
+      const invalidFields: (keyof EditableShipmentFields | 'storageEndsAt' | 'reason')[] = [...invalid];
       const confirmation = command.confirmation;
       if (confirmation?.storageEndsAt !== undefined && confirmation.storageEndsAt !== null
         && !isStorageDeadline(confirmation.storageEndsAt)) invalidFields.push('storageEndsAt');
+      else if (confirmation?.storageEndsAt && !confirmation.reason?.trim()) invalidFields.push('reason');
       if (invalidFields.length) return { ok: false, error: { code: 'INVALID_FIELDS', fields: invalidFields } };
 
       return store.update<SaveShipmentDataResult>((state) => {
@@ -230,7 +231,12 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
           return { result: { ok: false, error: { code: 'ALREADY_PLACED', placement } } };
         }
         const operatorConfirmation = confirmation === undefined ? base.operatorConfirmation
-          : confirmation === null ? undefined : { ...confirmation, confirmedAt: new Date(now()).toISOString() };
+          : confirmation === null ? undefined : {
+            ...confirmation,
+            previousStorageEndsAt: confirmation.storageEndsAt
+              ? resolved?.shipment.storageEndsAt ?? base.storageEndsAt : undefined,
+            confirmedAt: new Date(now()).toISOString(),
+          };
         const shipment: ShipmentCard = {
           ...base,
           fields,

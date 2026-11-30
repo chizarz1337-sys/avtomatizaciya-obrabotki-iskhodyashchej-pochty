@@ -13,6 +13,7 @@ import { readDemoDispatchPlan } from './demo-dispatch-plan.ts';
 import { collectPlaces, isCurrent } from './dispatch-snapshot.ts';
 import type { DispatchSettings } from './dispatch-snapshot.ts';
 import type { DispatchDocument } from '../common/documents.ts';
+import { filterArchivedContainers } from './dispatch-archive.ts';
 
 const { batchId } = demoAssembly;
 const [north, south] = demoAssembly.containers;
@@ -34,6 +35,31 @@ async function markPrinted(service: AssemblyService, record: DocumentRecord) {
   const attempt = value(await service.startPrint(documentRef(record)));
   return value(await service.finishPrint(attempt.id, 'printed'));
 }
+
+test('архив находит ёмкость до ярлыка по дате закрытия в Москве и направлению', async () => {
+  const options = { factory: new IDBFactory() };
+  const service = createBrowserDemoAssemblyService(options);
+  assert.ok((await service.closeContainer({ batchId, ...reference(north) })).ok);
+  const reopenedService = createBrowserDemoAssemblyService(options);
+  const batch = await reopenedService.getBatch({ batchId });
+  assert.ok(batch.ok);
+  const legacy = { ...south, status: 'closed' as const, closedAt: undefined };
+  const containers = [...batch.value.containers.filter(({ id }) => id !== south.id), legacy];
+  const closed = containers.find(({ id }) => id === north.id);
+  assert.ok(closed?.closedAt);
+  assert.deepEqual(filterArchivedContainers(containers, { directionId: north.directionId, from: '2026-11-27', to: '2026-11-27' }),
+    [closed]);
+  assert.deepEqual(filterArchivedContainers(containers, { from: '2026-11-28' }), []);
+  assert.deepEqual(filterArchivedContainers(containers, { directionId: south.directionId }), [legacy]);
+  assert.equal(filterArchivedContainers(containers, { from: '2026-11-28', to: '2026-11-27' }), null);
+  assert.deepEqual(filterArchivedContainers([{ ...closed, closedAt: '2026-11-26T21:30:00Z' }], { from: '2026-11-27' })?.map(({ id }) => id),
+    [north.id]);
+  const correction = value(await reopenedService.reopenForCorrection(batchId, reference(closed)));
+  assert.equal(correction.records.length, 0);
+  const after = await reopenedService.getBatch({ batchId });
+  assert.ok(after.ok);
+  assert.deepEqual(filterArchivedContainers(after.value.containers, { from: '2026-11-27' }), []);
+});
 
 test('смена пункта обмена, графы или ОПС делает сохранённый маршрут устаревшим', () => {
   const initial = createDemoAssemblyState();
