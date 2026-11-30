@@ -70,6 +70,7 @@ const screenTitles = {
 export function AssemblyWorkspace() {
   const [activeScreen, setActiveScreen] = useState<'assembly' | 'batch' | 'documents' | 'archive'>('assembly');
   const [barcode, setBarcode] = useState('');
+  const [scannerEnabled, setScannerEnabled] = useState(true);
   const [card, setCard] = useState<Card>();
   const [unknownBarcode, setUnknownBarcode] = useState<string>();
   const [registrationOpen, setRegistrationOpen] = useState(false);
@@ -114,6 +115,9 @@ export function AssemblyWorkspace() {
   }, []);
 
   useEffect(() => { void refreshBatch(); }, [refreshBatch]);
+  useEffect(() => {
+    if (activeScreen === 'assembly') scanInput.current?.focus({ preventScroll: true });
+  }, [activeScreen]);
   useEffect(() => {
     if (!card) return;
     if (card.shipment.type === 'unverified') {
@@ -453,11 +457,26 @@ export function AssemblyWorkspace() {
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
             <form className="scan-form" noValidate onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
-              <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
+              <div className="scan-controls">
+                <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
+                <button type="button" className="secondary scan-toggle" aria-label="Режим сканера"
+                  aria-pressed={scannerEnabled} title="Сканер в режиме клавиатуры завершает ввод нажатием Enter"
+                  onClick={() => {
+                    setScannerEnabled((enabled) => !enabled);
+                    scanInput.current?.focus({ preventScroll: true });
+                  }}>
+                  {scannerEnabled ? 'Сканер включён' : 'Сканер выключен'}
+                </button>
+              </div>
               <div className="scan-row">
-                <input id="barcode" ref={scanInput} className="barcode" value={barcode} autoFocus required
-                  placeholder="I000000000001" title="Наведите сканер или введите номер вручную и нажмите Enter"
+                <input id="barcode" ref={scanInput} className="barcode" value={barcode} required
+                  placeholder="I000000000001" title={scannerEnabled
+                    ? 'Отсканируйте ШИ или введите номер и нажмите Enter'
+                    : 'Введите ШИ и нажмите «Найти»'}
                   autoComplete="off" spellCheck={false} readOnly={scanLocked}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !scannerEnabled) event.preventDefault();
+                  }}
                   onChange={(event) => {
                     if (writing.current) return;
                     requestId.current++;
