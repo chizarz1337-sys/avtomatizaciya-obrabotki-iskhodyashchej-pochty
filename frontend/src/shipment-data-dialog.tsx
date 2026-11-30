@@ -211,7 +211,7 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                       <input type="text" inputMode="numeric" placeholder="ЧЧ:ММ" value={storageTime} aria-invalid={storageHint ? true : undefined} aria-describedby={storageHint ? 'storage-error' : undefined}
                         onChange={(event) => updateDeadlineInput(event.currentTarget, 'time', (event.nativeEvent as InputEvent).inputType?.startsWith('delete') ?? false)} />
                     </label>
-                    <label>Часовой пояс (смещение UTC)
+                    <label>Часовой пояс (UTC)
                       <select value={zone} onChange={(event) => { setZone(event.target.value); setStorageHint(undefined); }}>
                         {!zone && <option value="">Выберите часовой пояс</option>}
                         {timeZones().map((item) => <option key={item} value={item}>{item}</option>)}
