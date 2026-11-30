@@ -4,6 +4,7 @@ import { demoAssembly } from '../../common/assembly.fixtures.ts';
 export const sourceLabels = { registration: 'Регистрация', incoming: 'Входящая почта', manual: 'Ручной ввод' };
 export const typeLabels = { accepted: 'Принятое', forwarded: 'Досылаемое', returned: 'Возвращаемое', unverified: 'Неподтверждённое' };
 export const fieldLabels = {
+  reason: 'основание изменения срока',
   kind: 'Вид отправления', destinationPostalCode: 'Индекс назначения', weightGrams: 'Масса, г',
   type: 'Тип отправления', storageEndsAt: 'Срок хранения', readiness: 'Готовность к отправке',
 };

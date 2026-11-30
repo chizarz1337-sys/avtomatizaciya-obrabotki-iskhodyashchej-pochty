@@ -18,11 +18,12 @@ const readinessExamples = [
   { suffix: '011', source: 'registration', readiness: 'cancelled', storageEndsAt: demoAssembly.now },
 ] satisfies readonly (Pick<SourceShipment, 'source' | 'readiness'> & { suffix: string; storageEndsAt?: string })[];
 
-// Учебный фрагмент правил. Пересечение по индексам разрешается видом отправления.
+// Полные границы двух интервалов telegram 494269 и поддерживаемые виды из обоих интервалов.
+// Направления остаются учебными. Например, международный «Мелкий пакет» в эту выборку не входит.
+const planKinds = new Set(Object.keys(demoAssembly.groupsByKind).filter((kind) => kind !== 'Мелкий пакет'));
 const demoRouteRules = [
-  { from: '301000', to: '301099', kinds: ['Посылка', 'Посылка онлайн', 'Посылка стандарт', 'Курьер онлайн', 'ЕКОМ Маркетплейс'], direction: 'demo-east' },
-  { from: '301000', to: '301099', kinds: ['Письмо 1-го класса'], direction: 'demo-west' },
-  { from: '190150', to: '190199', kinds: ['Письмо 1-го класса'], direction: 'demo-west' },
+  { from: '187000', to: '200996', direction: 'demo-west' },
+  { from: '214000', to: '416550', direction: 'demo-east' },
 ];
 const demoDirections = new Map(demoAssembly.directions.map(({ postalCode, id }) => [postalCode, id]));
 
@@ -70,7 +71,7 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
     directionsByPostalCode: demoDirections,
     resolveDirection: (postalCode, kind) => postalCode === '000101' || postalCode === '000201'
       ? demoDirections.get(postalCode)
-      : demoRouteRules.find(({ from, to, kinds }) => from <= postalCode && postalCode <= to && kinds.includes(kind))?.direction,
+      : planKinds.has(kind) ? demoRouteRules.find(({ from, to }) => from <= postalCode && postalCode <= to)?.direction : undefined,
     groupsByKind: new Map(Object.entries(demoAssembly.groupsByKind)),
     now: () => Date.parse(demoAssembly.now),
     containerModels: demoContainerModels,

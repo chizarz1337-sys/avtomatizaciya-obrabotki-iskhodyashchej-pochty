@@ -27,6 +27,7 @@ export interface OperatorConfirmation {
   reason?: string;
   type?: ShipmentType;
   storageEndsAt?: string | null;
+  previousStorageEndsAt?: string | null;
   confirmedAt: string;
 }
 
@@ -55,6 +56,7 @@ export interface ContainerSummary {
   directionId: string;
   revision: number;
   status: 'open' | 'closed';
+  closedAt?: string;
   allowedGroups: readonly ShipmentGroup[];
   grossWeightGrams: number;
   maxGrossWeightGrams: number;
@@ -115,7 +117,7 @@ export type SaveShipmentDataError =
   | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
   | { code: 'SOURCE_UNAVAILABLE' }
   | { code: 'STATE_CHANGED'; entity: 'shipment' }
-  | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields | 'storageEndsAt')[] };
+  | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields | 'storageEndsAt' | 'reason')[] };
 
 export type SaveShipmentDataResult = Result<{ shipment: ShipmentCard }, SaveShipmentDataError>;
 

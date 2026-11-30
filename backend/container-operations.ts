@@ -202,7 +202,7 @@ export function createContainerOperations({
         }
 
         return saved(state, [{
-          ...container, modelId: model.id, status: 'closed', revision: container.revision + 1,
+          ...container, modelId: model.id, status: 'closed', closedAt: new Date(now()).toISOString(), revision: container.revision + 1,
           tareNumber, sealNumber: command.sealNumber?.trim() || undefined,
         }]);
       });

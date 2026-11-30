@@ -115,7 +115,7 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
         const nextState = {
           ...state,
           containers: state.containers.map((item) => item === container
-            ? { ...container, status: 'open' as const, revision: container.revision + 1, sealNumber: undefined }
+            ? { ...container, status: 'open' as const, closedAt: undefined, revision: container.revision + 1, sealNumber: undefined }
             : item),
         };
         return { result: ok(readDispatch(nextState, batchId, settings)), nextState };
