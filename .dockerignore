@@ -6,3 +6,7 @@ node_modules
 dist
 CONTEXT.md
 common/assets
+.local-import
+.qwen
+CODEX.md
+Материалы для кейса
