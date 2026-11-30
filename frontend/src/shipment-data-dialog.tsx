@@ -4,6 +4,7 @@ import type {
   EditableShipmentFields, OperatorConfirmation, ShipmentCard, ShipmentReadinessStatus, ShipmentType, SourceConflict,
 } from '../../common/assembly.ts';
 import { editableFieldErrors, fieldLabels, formatReadiness, sourceLabels, typeLabels } from './assembly-display.ts';
+import { deadlineToFields, deviceTimeZone, makeStorageDeadline, timeZones } from './storage-deadline.ts';
 
 export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: {
   card: ShipmentCard;
@@ -21,9 +22,16 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   );
   const [reason, setReason] = useState(card.operatorConfirmation?.reason ?? '');
   const [type, setType] = useState<'' | ShipmentType>(card.operatorConfirmation?.type ?? '');
-  const [storage, setStorage] = useState(card.operatorConfirmation?.storageEndsAt ?? '');
+  const [zone, setZone] = useState(() => deviceTimeZone());
+  const initialStorage = card.operatorConfirmation?.storageEndsAt ?? '';
+  const [initialZone] = useState(zone);
+  const [initialFields] = useState(() => deadlineToFields(initialStorage, zone || 'UTC'));
+  const [storageDate, setStorageDate] = useState(initialFields.date);
+  const [storageTime, setStorageTime] = useState(initialFields.time);
+  const hasStorageInput = Boolean(storageDate || storageTime);
   const [errors, setErrors] = useState<Partial<Record<keyof EditableShipmentFields, string>>>({});
   const [storageHint, setStorageHint] = useState<string>();
+  const [reasonHint, setReasonHint] = useState<string>();
   const firstInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLElement>(null);
   useEffect(() => { firstInput.current?.focus(); }, []);
@@ -66,19 +74,20 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = editableFieldErrors({ kind, destinationPostalCode: postalCode, weightGrams: weight });
-    const storageProblem = storage.trim() && !Number.isFinite(Date.parse(storage.trim()))
-      ? 'Срок — дата в формате ISO, например 2026-11-28T18:00:00+03:00.' : undefined;
+    const result = makeStorageDeadline(storageDate, storageTime, zone);
+    const storageProblem = result.error;
     setErrors(next);
     setStorageHint(storageProblem);
-    if (Object.keys(next).length || storageProblem) return;
+    const reasonProblem = (readiness === 'ready' || hasStorageInput) && !reason.trim() ? 'Укажите основание подтверждения.' : undefined;
+    setReasonHint(reasonProblem);
+    if (Object.keys(next).length || storageProblem || reasonProblem) return;
     const confirmation: Omit<OperatorConfirmation, 'confirmedAt'> = {};
     if (readiness) confirmation.readiness = readiness;
-    if (readiness === 'ready' || storage.trim()) {
-      if (!reason.trim()) return;
+    if (readiness === 'ready' || result.value) {
       confirmation.reason = reason.trim();
     }
     if (type) confirmation.type = type;
-    if (storage.trim()) confirmation.storageEndsAt = storage.trim();
+    if (result.value) confirmation.storageEndsAt = initialStorage && zone === initialZone && storageDate === initialFields.date && storageTime === initialFields.time ? initialStorage : result.value;
     onSave(
       { kind, destinationPostalCode: postalCode, weightGrams: Number(weight) },
       Object.keys(confirmation).length ? confirmation : null,
@@ -161,8 +170,9 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                     <option value="cancelled">подтверждаю: отменено</option>
                   </select>
                 </label>
-                {(readiness === 'ready' || storage.trim()) && <label>Основание подтверждения
-                  <input value={reason} onChange={(event) => setReason(event.target.value)} required />
+                {(readiness === 'ready' || hasStorageInput) && <label>Основание подтверждения
+                  <input value={reason} aria-invalid={reasonHint ? true : undefined} onChange={(event) => { setReason(event.target.value); setReasonHint(undefined); }} required />
+                  {reasonHint && <span className="field-error" role="alert">{reasonHint}</span>}
                 </label>}
                 <label>Тип отправления
                   <select value={type} onChange={(event) => setType(event.target.value as '' | ShipmentType)}>
@@ -172,12 +182,26 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
                     <option value="returned">возвращаемое</option>
                   </select>
                 </label>
-                <label>Уточнить срок хранения (ISO, пусто — как в источниках)
-                  <input value={storage} placeholder="2026-11-28T18:00:00+03:00"
-                    aria-invalid={storageHint ? true : undefined}
-                    onChange={(event) => { setStorage(event.target.value); setStorageHint(undefined); }} />
-                  {storageHint && <span className="field-error">{storageHint}</span>}
-                </label>
+                <div className="storage-deadline">
+                  <p>Уточнить срок хранения (пусто — как в источниках)</p>
+                  <div className="storage-deadline-fields">
+                    <label>Дата: ГГГГ-ММ-ДД
+                      <input type="text" inputMode="numeric" placeholder="ГГГГ-ММ-ДД" value={storageDate} aria-invalid={storageHint ? true : undefined} aria-describedby={storageHint ? 'storage-error' : undefined}
+                        onChange={(event) => { setStorageDate(event.target.value); setStorageHint(undefined); }} />
+                    </label>
+                    <label>Время: ЧЧ:ММ
+                      <input type="text" inputMode="numeric" placeholder="ЧЧ:ММ" value={storageTime} aria-invalid={storageHint ? true : undefined} aria-describedby={storageHint ? 'storage-error' : undefined}
+                        onChange={(event) => { setStorageTime(event.target.value); setStorageHint(undefined); }} />
+                    </label>
+                    <label>Часовой пояс
+                      <select value={zone} onChange={(event) => { setZone(event.target.value); setStorageHint(undefined); }}>
+                        {!zone && <option value="">Выберите часовой пояс</option>}
+                        {timeZones(zone).map((item) => <option key={item} value={item}>{item}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {storageHint && <span id="storage-error" className="field-error" role="alert">{storageHint}</span>}
+                </div>
                 {hasStorageDeadline && <p className="muted">Действующий срок блокирует вложение. При возврате или досыле проверьте операцию входящей почты.</p>}
               </div>
             </fieldset>
@@ -185,7 +209,7 @@ export function ShipmentDataDialog({ card, conflicts, busy, onSave, onCancel }: 
         </div>
         <footer className="modal-actions">
           <button type="button" className="secondary" disabled={busy} onClick={onCancel}>Отмена</button>
-          <button type="submit" form="shipment-data-form" disabled={busy || (readiness === 'ready' || Boolean(storage.trim())) && !reason.trim()}>
+          <button type="submit" form="shipment-data-form" disabled={busy}>
             {busy ? 'Сохраняем…' : 'Сохранить изменения'}
           </button>
         </footer>
