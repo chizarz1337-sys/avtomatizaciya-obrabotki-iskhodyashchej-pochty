@@ -60,13 +60,6 @@ function verifiedFromLookup(card: Card): EditableShipmentFields | undefined {
   return { kind, destinationPostalCode, weightGrams };
 }
 
-const screenTitles = {
-  assembly: 'Сборка партии',
-  batch: 'Рабочая партия',
-  documents: 'Документы партии',
-  archive: 'Архив документов',
-} as const;
-
 export function AssemblyWorkspace() {
   const [activeScreen, setActiveScreen] = useState<'assembly' | 'batch' | 'documents' | 'archive'>('assembly');
   const [barcode, setBarcode] = useState('');
@@ -448,9 +441,7 @@ export function AssemblyWorkspace() {
         </div>
       </div></header>
       <main id="main-content">
-        <div className="page-head">
-          <h1>{screenTitles[activeScreen]}</h1>
-        </div>
+        {activeScreen === 'assembly' && <div className="page-head"><h1>Сборка партии</h1></div>}
         <div id="screen-assembly" className="workspace" hidden={activeScreen !== 'assembly'}>
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
