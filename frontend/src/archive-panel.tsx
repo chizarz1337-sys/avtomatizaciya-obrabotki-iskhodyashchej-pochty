@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { ArchiveQuery, DispatchService, DocumentRecord, TransferReceipt } from '../../common/documents.ts';
+import type { ArchiveQuery, DispatchService, DocumentRecord, PrintOutcome, TransferReceipt } from '../../common/documents.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
 import { storageError } from './assembly-display.ts';
 import { DocumentPreview } from './document-preview.tsx';
-import { documentTitle, errorMessage, PrintHistory, TransferDetails } from './dispatch-display.tsx';
+import { documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
+import { usePrintFlow } from './print-flow.ts';
 import { formatOfficeTime } from './office-time.ts';
 
 const pageSize = 12;
@@ -23,28 +24,50 @@ function readFilters(form: HTMLFormElement): ArchiveQuery {
   };
 }
 
-export function ArchivePanel({ service, revision }: { service: DispatchService; revision: number }) {
+export function ArchivePanel({ service, revision, onChanged }: {
+  service: DispatchService;
+  revision: number;
+  onChanged?: () => void;
+}) {
   const [query, setQuery] = useState<ArchiveQuery>({});
+  const [refreshRevision, setRefreshRevision] = useState(0);
   const [view, setView] = useState<ArchiveView>({ kind: 'loading' });
-  const [selected, select] = useState<ArchiveRecord>();
+  const [selectedRef, select] = useState<{ id: string; version: number }>();
+  const [status, setStatus] = useState<{ message: string; error?: boolean }>();
   const form = useRef<HTMLFormElement>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const offset = query.offset ?? 0;
+  const flow = usePrintFlow(service, {
+    report: (message, error) => setStatus({ message, error }),
+    refresh: () => setRefreshRevision((current) => current + 1),
+    onDocumentsChanged: () => onChanged?.(),
+  });
 
   useEffect(() => {
     let active = true;
-    setView({ kind: 'loading' });
-    select(undefined);
     service.searchArchive({ ...query, limit: pageSize }).then((result) => {
       if (!active) return;
       setView(result.ok ? { kind: 'ready', ...result.value } : { kind: 'error', message: errorMessage(result.error) });
     }).catch(() => { if (active) setView({ kind: 'error', message: storageError }); });
     return () => { active = false; };
-  }, [service, query, revision]);
+  }, [service, query, revision, refreshRevision]);
+
+  const selected = view.kind === 'ready'
+    ? view.records.find(({ snapshot }) => snapshot.id === selectedRef?.id && snapshot.version === selectedRef?.version)
+    : undefined;
+  const pendingAttempt = selected?.attempts.find(({ status: attemptStatus }) => attemptStatus === 'pending');
+  const canPrintHere = Boolean(selected?.current && !selected?.transfer);
+
+  function applyQuery(filters: ArchiveQuery) {
+    select(undefined);
+    setStatus(undefined);
+    setView({ kind: 'loading' });
+    setQuery(filters);
+  }
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setQuery(readFilters(event.currentTarget));
+    applyQuery(readFilters(event.currentTarget));
   }
 
   function searchRelated(containerId: string) {
@@ -55,7 +78,7 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
       input.value = containerId;
       input.focus();
     }
-    setQuery({ containerId });
+    applyQuery({ containerId });
   }
 
   return (
@@ -89,7 +112,10 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
         </div>
         <div className="container-actions">
           <button type="submit">Найти в архиве</button>
-          <button type="button" className="secondary" onClick={() => { form.current?.reset(); setQuery({}); }}>Сбросить фильтры</button>
+          <button type="button" className="secondary" onClick={() => {
+            form.current?.reset();
+            applyQuery({});
+          }}>Сбросить фильтры</button>
         </div>
       </form>
       {view.kind === 'loading' && <p role="status">Ищем документы…</p>}
@@ -100,8 +126,12 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
           <ul className="document-list">
             {view.records.map((record) => (
               <li key={`${record.snapshot.id}:${record.snapshot.version}`}>
-                <button type="button" className="secondary" aria-pressed={record === selected}
-                  onClick={(event) => { selectedButton.current = event.currentTarget; select(record); }}>
+                <button type="button" className="secondary"
+                  aria-pressed={record.snapshot.id === selectedRef?.id && record.snapshot.version === selectedRef?.version}
+                  onClick={(event) => {
+                    selectedButton.current = event.currentTarget;
+                    select({ id: record.snapshot.id, version: record.snapshot.version });
+                  }}>
                   {documentTitle(record.snapshot)} · {record.snapshot.id} · версия {record.snapshot.version}
                 </button>
                 <span>{record.includedInTransfer ? 'Передана' : record.transfer ? 'Версия не вошла в вывоз' : 'В работе'}
@@ -111,18 +141,38 @@ export function ArchivePanel({ service, revision }: { service: DispatchService; 
           </ul>
           {view.total > pageSize && <div className="container-actions">
             <button type="button" className="secondary" disabled={offset === 0}
-              onClick={() => setQuery({ ...query, offset: Math.max(0, offset - pageSize) })}>Предыдущая страница</button>
+              onClick={() => applyQuery({ ...query, offset: Math.max(0, offset - pageSize) })}>Предыдущая страница</button>
             <button type="button" className="secondary" disabled={offset + pageSize >= view.total}
-              onClick={() => setQuery({ ...query, offset: offset + pageSize })}>Следующая страница</button>
+              onClick={() => applyQuery({ ...query, offset: offset + pageSize })}>Следующая страница</button>
           </div>}
         </>
       ) : <p role="status">Документы не найдены.</p>)}
       {selected && (
-        <div className="archive-preview">
+        <div className={`archive-preview${canPrintHere ? ' print-ready' : ''}`}>
           <button className="secondary" type="button" onClick={() => { select(undefined); selectedButton.current?.focus(); }}>
             Закрыть предпросмотр
           </button>
+          {status && <p role={status.error ? 'alert' : 'status'} className={`notice ${status.error ? 'error' : 'info'}`}>{status.message}</p>}
           <DocumentPreview document={selected.snapshot} />
+          {canPrintHere && (
+            <div className="container-actions print-actions">
+              <button type="button" disabled={flow.busy}
+                onClick={() => void flow.print({ documentId: selected.snapshot.id, version: selected.snapshot.version })}>
+                {pendingAttempt ? 'Открыть диалог снова' : selected.attempts.length ? 'Повторить печать' : 'Печать'}
+              </button>
+            </div>
+          )}
+          {selected && pendingAttempt && !selected.transfer && (
+            <fieldset className="print-actions" disabled={flow.busy}>
+              <legend>Результат попытки печати</legend>
+              <div className="container-actions">
+                {(Object.keys(outcomeLabels) as PrintOutcome[]).map((outcome) => (
+                  <button type="button" className="secondary" key={outcome}
+                    onClick={() => void flow.finish(pendingAttempt.id, outcome)}>{outcomeLabels[outcome]}</button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <PrintHistory attempts={selected.attempts} />
           {selected.transfer && <TransferDetails receipt={selected.transfer} />}
           {selected.transfer && <p>{selected.includedInTransfer

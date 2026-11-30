@@ -7,6 +7,7 @@ import { prepareManifestRouteDrafts } from './manifest-route-drafts.ts';
 import { resolveManifestColumn } from './manifest-columns.ts';
 import { normalizeManifestDetails } from './manifest-details.ts';
 import { collectRelatedManifestCandidates } from './manifest-related-candidates.ts';
+import { manifestMatrixTotals } from './manifest-matrix.ts';
 
 type ErrorCode = Exclude<DispatchError['code'], 'NOT_READY'>;
 const reject = (code: ErrorCode) => ({ result: { ok: false, error: { code } } as const });
@@ -78,9 +79,12 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
         const details = normalizeManifestDetails(command.details);
         if (!details) return reject('MANIFEST_FIELDS_INVALID');
         const places = draft.places.map(({ place }) => place);
+        const openGroups = manifest.openGroups?.(batchId, routeId) ?? [];
         const relatedForms = collectRelatedManifestCandidates(assignments.map(({ containerId, exchangePointId }) =>
-          ({ id: containerId, exchangePointId })), []);
-        const route = { id: routeId, details, assignments, relatedForms };
+          ({ id: containerId, exchangePointId })), openGroups.flatMap(({ exchangePointId, groupId, shipments }) =>
+          shipments.map(({ id }) => ({ id, exchangePointId, groupId }))));
+        const route = { id: routeId, details, assignments, relatedForms, ...(openGroups.length ? { openGroups } : {}) };
+        const matrix = manifestMatrixTotals(places, new Map(assignments.map(({ containerId, column }) => [containerId, column])), openGroups);
         const documents = state.documents ?? [];
         const previous = documents.filter(({ id }) => id === draft.documentId)
           .reduce<DispatchDocument | undefined>((latest, item) => !latest || item.version > latest.version ? item : latest, undefined);
@@ -92,8 +96,8 @@ export function createDispatchService(store: AssemblyStore, now: () => number, s
         if ((previous?.version ?? 0) !== command.expectedVersion) return reject('STATE_CHANGED');
         const snapshot: DispatchDocument = {
           kind: 'manifest', id: draft.documentId, batchId, route, places, origin: settings.origin,
-          version: command.expectedVersion + 1, createdAt: timestamp(), grossWeightGrams: draft.totals.gross.grams,
-          shipmentCount: places.reduce((sum, item) => sum + item.shipmentCount, 0),
+          version: command.expectedVersion + 1, createdAt: timestamp(), grossWeightGrams: matrix.all.grams,
+          shipmentCount: places.reduce((sum, item) => sum + item.shipmentCount, 0) + (matrix.open?.count ?? 0),
         };
         const nextState = { ...state, documents: [...documents, snapshot] };
         return { result: ok(readDispatch(nextState, batchId, settings)), nextState };

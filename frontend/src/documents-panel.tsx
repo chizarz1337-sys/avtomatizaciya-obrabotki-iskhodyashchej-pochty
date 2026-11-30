@@ -8,8 +8,9 @@ import { deriveDocumentsAction } from './shipment-status.ts';
 import type { RouteFormDraft } from './route-manifest-form.tsx';
 
 import { blockerMessage, documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
+import { usePrintFlow } from './print-flow.ts';
 
-export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRouteEdit, onLookup, onCorrected, onTransferred, onDocumentsChanged }: {
+export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRouteEdit, onLookup, onCorrected, onTransferred, onDocumentsChanged, archivePrintRevision }: {
   batchId: string;
   service: DispatchService;
   disabled: boolean;
@@ -19,6 +20,7 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
   onCorrected: () => void;
   onTransferred: () => void;
   onDocumentsChanged: () => void;
+  archivePrintRevision: number;
 }) {
   const [view, setView] = useState<DispatchView>();
   const [selected, select] = useState<DocumentReference>();
@@ -42,7 +44,7 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
       else report(errorMessage(result.error), true);
     }).catch(() => { if (mounted) report(storageError, true); });
     return () => { mounted = false; };
-  }, [service, batchId]);
+  }, [service, batchId, archivePrintRevision]);
 
   async function refresh() {
     const result = await service.getDispatch(batchId);
@@ -69,7 +71,8 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
   const transferred = Boolean(view?.transfer);
   const canPrint = Boolean(record?.current && !transferred);
   const manifests = confirmation?.documents.flatMap(({ snapshot }) => snapshot.kind === 'manifest' ? [snapshot] : []) ?? [];
-  const locked = busy || disabled;
+  const flow = usePrintFlow(service, { report, refresh: () => void refresh(), onDocumentsChanged });
+  const locked = busy || disabled || flow.busy;
   const remainder = view?.remainder;
   const knownRemainder = remainder?.status === 'ready' ? remainder : undefined;
   const overrideAccepted = Boolean(knownRemainder && override?.snapshotKey === knownRemainder.snapshotKey);
@@ -80,28 +83,6 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
     setDraftReason('');
     setConfirmation(undefined);
   }, [remainder?.status, knownRemainder?.snapshotKey]);
-
-  async function print() {
-    if (!selected || !canPrint) return;
-    await run(async () => {
-      const result = await service.startPrint(selected);
-      await refresh();
-      if (!result.ok) {
-        report(errorMessage(result.error), true);
-        return;
-      }
-      onDocumentsChanged();
-      try {
-        window.print();
-        report('Укажите результат после выхода из диалога печати.');
-      } catch {
-        await service.finishPrint(result.value.id, 'failed');
-        await refresh();
-        onDocumentsChanged();
-        report('Не удалось открыть диалог печати. Повторите попытку.', true);
-      }
-    });
-  }
 
   async function transfer() {
     if (!confirmation) return;
@@ -229,9 +210,10 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
           {confirmation && (
             <section className="notice info" aria-labelledby="transfer-title">
               <h3 id="transfer-title">Подтвердите передачу партии</h3>
-              {manifests.length > 0 && <p>Мест: {manifests.reduce((sum, item) => sum + item.places.length, 0)}
-                {' · Вложений: '}{manifests.reduce((sum, item) => sum + item.shipmentCount, 0)}
-                {' · Брутто: '}{formatMass(manifests.reduce((sum, item) => sum + item.grossWeightGrams, 0))}</p>}
+              {manifests.length > 0 && <p>Мест: {manifests.reduce((sum, item) =>
+                sum + item.places.length + (item.route?.openGroups?.length ?? 0), 0)}
+                {' · Отправлений: '}{manifests.reduce((sum, item) => sum + item.shipmentCount, 0)}
+                {' · Вес по накладным: '}{formatMass(manifests.reduce((sum, item) => sum + item.grossWeightGrams, 0))}</p>}
               <ul>{confirmation.documents.map(({ snapshot }) => <li key={snapshot.id}>
                 {documentTitle(snapshot)} · {snapshot.id} · версия {snapshot.version}
               </li>)}</ul>
@@ -263,7 +245,7 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
           <DocumentPreview document={record.snapshot} />
           <div className="container-actions print-actions">
             {canPrint && (
-              <button type="button" disabled={locked} onClick={() => void print()}>
+              <button type="button" disabled={locked} onClick={() => { if (selected) void flow.print(selected); }}>
                 {pending ? 'Открыть диалог снова' : record.attempts.length ? 'Повторить печать' : 'Печать'}
               </button>
             )}
@@ -303,12 +285,8 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
               <legend>Результат попытки печати</legend>
               <div className="container-actions">
                 {(Object.keys(outcomeLabels) as PrintOutcome[]).map((outcome) => (
-                  <button type="button" className="secondary" key={outcome} onClick={() => void run(async () => {
-                    const result = await service.finishPrint(pending.id, outcome);
-                    await refresh();
-                    if (result.ok) onDocumentsChanged();
-                    report(result.ok ? outcomeLabels[outcome] : errorMessage(result.error), !result.ok || outcome === 'failed');
-                  })}>{outcomeLabels[outcome]}</button>
+                  <button type="button" className="secondary" key={outcome}
+                    onClick={() => void flow.finish(pending.id, outcome)}>{outcomeLabels[outcome]}</button>
                 ))}
               </div>
             </fieldset>

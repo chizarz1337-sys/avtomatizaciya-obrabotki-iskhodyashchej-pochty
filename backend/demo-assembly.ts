@@ -66,11 +66,19 @@ export function createDemoAssemblyService(store: AssemblyStore = createMemoryAss
     dispatchSettings: {
       models: demoContainerModels,
       directionName: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.name ?? id,
+      directionPostalCode: (id) => demoAssembly.directions.find((direction) => direction.id === id)?.postalCode,
+      initialShipmentBarcode: (id) => demoAssembly.shipments.find((shipment) => shipment.id === id)?.barcode,
       origin: 'Учебное ОПС 000001',
       ...(withDispatchPlan ? { dispatchPlan: readDemoDispatchPlan } : {}),
       ...(routeManifests ? { manifest: {
         destinations: new Map(demoAssembly.directions.map(({ id, routeId, exchangePointId }) => [id, { routeId, exchangePointId }])),
         classify: (place: Parameters<typeof classifyDemoContainer>[0]) => classifyDemoContainer(place),
+        // Учебный реестр уже подготовленных открытых РПО для демонстрации связанной ф. 16.
+        openGroups: (batchId, routeId) => batchId === demoAssembly.batchId && routeId === 'east-route' ? [{
+          exchangePointId: 'east-ops',
+          groupId: 'demo-open-east',
+          shipments: [{ id: 'I000000000901', weightGrams: 140 }, { id: 'I000000000902', weightGrams: 160 }],
+        }] : [],
       } } : {}),
     },
     initialPlacements: new Map(demoAssembly.shipments

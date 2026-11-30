@@ -1,5 +1,9 @@
 import type { RelatedManifestForms } from '../common/documents.ts';
 
+export const relatedF23Number = (batchId: string, exchangePointId: string) => `F23:${batchId}:${exchangePointId}`;
+export const relatedF16Number = (batchId: string, exchangePointId: string, groupId: string) =>
+  `F16:${batchId}:${exchangePointId}:${groupId}`;
+
 interface AddressedPlace {
   id: string;
   exchangePointId: string;
