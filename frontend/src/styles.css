@@ -270,9 +270,13 @@ a:hover {
   white-space: nowrap;
 }
 
-.main-nav button:hover {
-  background: var(--surface-2);
-  color: var(--text);
+.main-nav button:hover:not(:disabled) {
+  background: var(--action-hover);
+  color: #fff;
+}
+
+:root[data-theme="dark"] .main-nav button:hover:not(:disabled) {
+  color: #000;
 }
 
 .main-nav button[aria-current="page"] {
