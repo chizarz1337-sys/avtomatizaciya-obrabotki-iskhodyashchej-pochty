@@ -20,6 +20,37 @@ function placementCommand(shipment: ShipmentCard): PreparePlacementCommand {
   };
 }
 
+test('неполный ответ источников показывает карточку и блокирует запись до восстановления', async () => {
+  const base = demoAssembly.shipments[0];
+  const provider = createMockShipmentProvider([{ ...base, source: 'registration' }]);
+  let available = false;
+  const checkIncoming = async () => {
+    if (!available) throw new Error('Incoming offline');
+    return null;
+  };
+  const service = createAssemblyService({
+    providers: [provider, { findById: checkIncoming, findByBarcode: checkIncoming }],
+    store: createMemoryAssemblyStore(createDemoAssemblyState()),
+    now: () => Date.parse(demoAssembly.now),
+    directionsByPostalCode: new Map([['000101', 'demo-north']]),
+    groupsByKind: new Map([['Письмо', 'ПК']]),
+  });
+  const found = await service.lookupShipment({ barcode: base.barcode });
+  assert.ok(found.ok);
+  assert.deepEqual(found.value.preparationIssue, { code: 'SOURCE_UNAVAILABLE' });
+  const command = placementCommand(found.value.shipment);
+  assert.deepEqual(await service.preparePlacement(command), { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } });
+  assert.deepEqual(await service.saveShipmentData(command), { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } });
+  available = true;
+  const proposal = await service.preparePlacement(command);
+  assert.ok(proposal.ok);
+  const { container } = proposal.value;
+  const confirmation = { ...command, containerId: container.id, containerRevision: container.revision };
+  assert.ok((await service.confirmPlacement(confirmation)).ok);
+  const repeated = await service.confirmPlacement(confirmation);
+  assert.equal(!repeated.ok && repeated.error.code, 'ALREADY_PLACED');
+});
+
 test('исходный индекс досыла сохраняется отдельно от подтверждённого индекса', async () => {
   const store = createMemoryAssemblyStore(createDemoAssemblyState());
   const service = createDemoAssemblyService(store);
@@ -475,6 +506,14 @@ test('подтверждение оператора проверяет реви�
   assert.ok(ready.ok);
   const prepared = await service.preparePlacement(placementCommand(ready.value.shipment));
   assert.ok(prepared.ok);
+  const cleared = await service.saveShipmentData({
+    shipmentId: shipment.id, shipmentRevision: ready.value.shipment.revision, verified, confirmation: null,
+  });
+  assert.ok(cleared.ok);
+  const restored = await service.lookupShipment({ barcode: shipment.barcode });
+  assert.ok(restored.ok);
+  assert.equal(restored.value.shipment.operatorConfirmation, undefined);
+  assert.deepEqual(restored.value.preparationIssue, { code: 'NOT_READY', reason: 'STORAGE_ACTIVE' });
 });
 
 test('подтверждённая готовность открывает вложение ручной регистрации', async () => {

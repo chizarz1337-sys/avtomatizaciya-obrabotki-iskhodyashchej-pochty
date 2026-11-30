@@ -66,6 +66,12 @@ test('EMS и варианты названий проходят путь до г
   const firstclassBox = batch.containers.find(({ modelId }) => modelId === 'demo-firstclass-box');
   const registeredBox = batch.containers.find(({ modelId }) => modelId === 'demo-registered-box');
   assert.ok(emsBox && firstclassBox && registeredBox);
+  const emsLabel = view.records.map(({ snapshot }) => snapshot).find(
+    (document) => document.kind === 'label' && document.place.containerId === emsBox.id,
+  );
+  assert.ok(emsLabel?.kind === 'label');
+  assert.equal(emsLabel.place.category, 'EMS');
+  assert.deepEqual(emsLabel.place.contentGroups, ['EMS']);
   assert.equal(savedColumns.get(emsBox.id), 10);
   assert.equal(savedColumns.get(firstclassBox.id), 9);
   assert.equal(savedColumns.get(registeredBox.id), 14);

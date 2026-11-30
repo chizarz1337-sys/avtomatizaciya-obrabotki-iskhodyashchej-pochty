@@ -10,13 +10,14 @@ import type { RouteFormDraft } from './route-manifest-form.tsx';
 import { blockerMessage, documentTitle, errorMessage, outcomeLabels, PrintHistory, TransferDetails } from './dispatch-display.tsx';
 import { usePrintFlow } from './print-flow.ts';
 
-export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRouteEdit, onLookup, onCorrected, onTransferred, onDocumentsChanged, archivePrintRevision }: {
+export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRouteEdit, onLookup, onCorrected, onTransferred, onDocumentsChanged, archivePrintRevision, onOpenContainer }: {
   batchId: string;
   service: DispatchService;
   disabled: boolean;
   routeEdits: Partial<Record<string, RouteFormDraft>>;
   onRouteEdit: (routeId: string, draft: RouteFormDraft | undefined) => void;
   onLookup: (barcode: string) => void;
+  onOpenContainer: (id: string) => void;
   onCorrected: () => void;
   onTransferred: () => void;
   onDocumentsChanged: () => void;
@@ -169,7 +170,8 @@ export function DocumentsPanel({ batchId, service, disabled, routeEdits, onRoute
                 const blockedRecord = view.records.find(({ snapshot, current }) => current && blocker.documentId === snapshot.id);
                 return <li key={`${blocker.code}:${blocker.containerId ?? blocker.documentId ?? ''}`}>
                   {blockerMessage(blocker)}{' '}
-                  {blocker.containerId && <a href={`#container-${blocker.containerId}`}>К ёмкости</a>}
+                  {blocker.containerId && <button type="button" className="secondary"
+                    onClick={() => onOpenContainer(blocker.containerId!)}>К ёмкости</button>}
                   {blocker.code === 'DOCUMENT_MISSING' && <a href={view.routeDrafts?.some(({ id }) => id === blocker.documentId)
                     ? `#route-manifest-${blocker.documentId}` : '#generate-documents'}>К формированию</a>}
                   {blocker.code === 'PRINT_REQUIRED' && blockedRecord && (

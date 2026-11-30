@@ -39,9 +39,14 @@ export async function resolveShipment(
   providers: readonly ShipmentProvider[],
   find: (provider: ShipmentProvider) => Promise<SourceShipment | null>,
 ) {
-  const records = (await Promise.all(providers.map(find))).filter((record) => record !== null);
+  const reads = await Promise.allSettled(providers.map(async (provider) => find(provider)));
+  const incomplete = reads.some(({ status }) => status === 'rejected');
+  const records = reads.flatMap((read) => read.status === 'fulfilled' && read.value ? [read.value] : []);
   const first = records[0];
-  if (!first) return null;
+  if (!first) {
+    if (incomplete) throw new Error('Shipment source unavailable');
+    return null;
+  }
 
   const conflicts: SourceConflict[] = [];
 
@@ -85,5 +90,5 @@ export async function resolveShipment(
     storageEndsAt: resolveField('storageEndsAt', (record) => record.storageEndsAt, activeRecords),
   };
 
-  return { shipment, conflicts, readiness, hasCancellation: activeRecords.length < records.length };
+  return { shipment, conflicts, readiness, hasCancellation: activeRecords.length < records.length, incomplete };
 }

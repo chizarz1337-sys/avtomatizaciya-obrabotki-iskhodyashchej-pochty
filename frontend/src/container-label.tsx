@@ -32,7 +32,7 @@ export function ContainerLabel({ document }: { document: Extract<DispatchDocumen
         </tr>
         <tr>
           <td colSpan={2}>Масса брутто<br /><strong>{kilograms} кг {grams} г</strong></td>
-          <td colSpan={2}>Состав<br />{place.groups.join(', ')} · {place.shipmentCount} влож.</td>
+          <td colSpan={2}>Состав<br />{(place.contentGroups ?? place.groups).join(', ')} · {place.shipmentCount} влож.</td>
         </tr>
         <tr>
           <td colSpan={3} className="label-code-block">

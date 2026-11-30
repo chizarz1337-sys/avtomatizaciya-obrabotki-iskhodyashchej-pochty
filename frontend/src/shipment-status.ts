@@ -30,19 +30,22 @@ export function deriveShipmentStatus({ card, batch, offerOpen }: {
       : { step: 3, hint: 'Ёмкость закрыта: сформируйте ярлык и накладные в «Документах партии».' };
   }
   if (offerOpen) return { step: 1, hint: 'Подтвердите вложение в предложенную ёмкость.' };
+  if (card.preparationIssue?.code === 'SOURCE_UNAVAILABLE') {
+    return { step: 0, hint: 'Часть источников недоступна. Повторите поиск перед вложением.' };
+  }
   if (card.shipment.type === 'unverified') {
-    return { step: 1, hint: 'Ручная регистрация: подтвердите готовность в «Открыть данные».' };
+    return { step: 0, hint: 'Ручная регистрация: подтвердите готовность в «Открыть данные».' };
   }
   if (card.preparationIssue?.code === 'SOURCE_CONFLICT') {
-    return { step: 1, hint: 'Источники спорят: разрешите расхождение в «Открыть данные».' };
+    return { step: 0, hint: 'Источники спорят: разрешите расхождение в «Открыть данные».' };
   }
   if (card.preparationIssue?.code === 'NOT_READY') {
-    return { step: 1, hint: notReadyHint(card.preparationIssue.reason) };
+    return { step: 0, hint: notReadyHint(card.preparationIssue.reason) };
   }
   if (card.preparationIssue?.code === 'ROUTE_NOT_FOUND') {
-    return { step: 1, hint: `Для индекса ${card.preparationIssue.destinationPostalCode} нет маршрута: исправьте индекс.` };
+    return { step: 0, hint: `Для этого вида и индекса ${card.preparationIssue.destinationPostalCode} нет маршрута. Проверьте данные.` };
   }
-  if (card.conflicts.length) return { step: 1, hint: 'Проверьте спорные поля в форме подбора или «Открыть данные».' };
+  if (card.conflicts.length) return { step: 0, hint: 'Проверьте спорные поля в форме подбора или «Открыть данные».' };
   return { step: 1, hint: 'Подберите ёмкость и подтвердите вложение.' };
 }
 

@@ -26,6 +26,11 @@ test('стык D-18 × вложение × плановый маршрут: со
   unwrap(await service.confirmPlacement({ ...command, containerId: eastBox.id, containerRevision: eastBox.revision }));
 
   const reread = unwrap(await service.lookupShipment({ barcode: 'I000000000014' }));
+  const rejectedEdit = await service.saveShipmentData({
+    shipmentId: reread.shipment.id, shipmentRevision: reread.shipment.revision,
+    verified: { ...verified, weightGrams: 740 },
+  });
+  assert.equal(!rejectedEdit.ok && rejectedEdit.error.code, 'ALREADY_PLACED');
   const saved = unwrap(await service.saveShipmentData({
     shipmentId: reread.shipment.id, shipmentRevision: reread.shipment.revision, verified,
   }));

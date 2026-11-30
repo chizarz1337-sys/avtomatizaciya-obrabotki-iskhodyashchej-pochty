@@ -24,6 +24,7 @@ export interface EditableShipmentFields {
 
 export interface OperatorConfirmation {
   readiness?: ShipmentReadinessStatus;
+  reason?: string;
   type?: ShipmentType;
   storageEndsAt?: string | null;
   confirmedAt: string;
@@ -106,10 +107,11 @@ export interface SaveShipmentDataCommand {
   shipmentId: string;
   shipmentRevision: number;
   verified: EditableShipmentFields;
-  confirmation?: Omit<OperatorConfirmation, 'confirmedAt'>;
+  confirmation?: Omit<OperatorConfirmation, 'confirmedAt'> | null;
 }
 
 export type SaveShipmentDataError =
+  | { code: 'ALREADY_PLACED'; placement: Placement }
   | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
   | { code: 'SOURCE_UNAVAILABLE' }
   | { code: 'STATE_CHANGED'; entity: 'shipment' }
@@ -208,6 +210,7 @@ export type RegisterShipmentError = Exclude<LookupError, { code: 'SHIPMENT_NOT_F
 export type RegisterShipmentResult = Result<{ shipment: ShipmentCard; created: boolean }, RegisterShipmentError>;
 
 export type PlacementError =
+  | { code: 'SOURCE_UNAVAILABLE' }
   | { code: 'SHIPMENT_NOT_FOUND'; shipmentId: string }
   | { code: 'INVALID_FIELDS'; fields: readonly (keyof EditableShipmentFields)[] }
   | { code: 'SOURCE_CONFLICT'; conflicts: readonly SourceConflict[] }
@@ -226,7 +229,7 @@ export type PlacementError =
 
 export type LookupShipmentResult = Result<
   { shipment: ShipmentCard; conflicts: readonly SourceConflict[];
-    preparationIssue?: Extract<PlacementError, { code: 'NOT_READY' | 'ROUTE_NOT_FOUND' | 'SOURCE_CONFLICT' }> },
+    preparationIssue?: Extract<PlacementError, { code: 'NOT_READY' | 'ROUTE_NOT_FOUND' | 'SOURCE_CONFLICT' | 'SOURCE_UNAVAILABLE' }> },
   LookupError
 >;
 

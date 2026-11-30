@@ -28,6 +28,7 @@ interface AssemblyOptions {
   providers: readonly ShipmentProvider[];
   store: AssemblyStore;
   directionsByPostalCode: ReadonlyMap<string, string>;
+  resolveDirection?: (postalCode: string, kind: string) => string | undefined;
   groupsByKind: ReadonlyMap<string, ShipmentGroup>;
   now: () => number;
   containerModels?: readonly ContainerModel[];
@@ -62,6 +63,9 @@ function placementShipment(confirmed: ShipmentCard | undefined, resolved: Resolv
 
 export function createAssemblyService(options: AssemblyOptions): AssemblyService {
   const { providers, store, directionsByPostalCode, groupsByKind, now } = options;
+  const directionFor = (postalCode: string, kind: string) =>
+    options.resolveDirection ? options.resolveDirection(postalCode, normalizeKind(kind)) : directionsByPostalCode.get(postalCode);
+  const findById = (id: string) => resolveShipment(providers, (provider) => provider.findById(id)).catch(() => undefined);
 
   function findByBarcode(barcode: string) {
     return resolveShipment(providers, (provider) => provider.findByBarcode(barcode)).catch(() => undefined);
@@ -83,7 +87,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     if (issue) return issue;
     if (shipment.dataset !== 'synthetic-import' && !shipment.incomingOperation) return;
     const destinationPostalCode = shipment.fields.destinationPostalCode;
-    if (destinationPostalCode && !directionsByPostalCode.has(destinationPostalCode)) {
+    if (destinationPostalCode && shipment.fields.kind && !directionFor(destinationPostalCode, shipment.fields.kind)) {
       return { code: 'ROUTE_NOT_FOUND' as const, destinationPostalCode };
     }
   }
@@ -119,7 +123,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     const { fields, group, invalid } = validateFields(command.verified);
     if (invalid.length || !group) return { code: 'INVALID_FIELDS', fields: invalid };
 
-    const directionId = directionsByPostalCode.get(fields.destinationPostalCode);
+    const directionId = directionFor(fields.destinationPostalCode, fields.kind);
     if (!directionId) return { code: 'ROUTE_NOT_FOUND', destinationPostalCode: fields.destinationPostalCode };
 
     return { shipment, fields, directionId, group };
@@ -148,7 +152,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     async getBatch({ batchId }) {
       const state = await store.read();
       return readBatchSnapshot(state, batchId, async (shipmentId) => {
-        const resolved = await resolveShipment(providers, (provider) => provider.findById(shipmentId));
+        const resolved = await findById(shipmentId);
         return resolved?.shipment ?? null;
       });
     },
@@ -166,7 +170,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       const shipment = placementShipment(confirmed, resolved)
         ?? state.registeredShipments?.find((item) => item.barcode === barcode);
       if (shipment) {
-        const issue = preparationIssue(shipment, resolved);
+        const issue = resolved?.incomplete ? { code: 'SOURCE_UNAVAILABLE' as const } : preparationIssue(shipment, resolved);
         if (shipment === resolved?.shipment) return { ok: true, value: { shipment, conflicts: resolved.conflicts, preparationIssue: issue } };
         const conflicts: readonly SourceConflict[] = issue?.code === 'SOURCE_CONFLICT' ? issue.conflicts : [];
         return { ok: true, value: { shipment, conflicts, preparationIssue: issue } };
@@ -181,7 +185,7 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       const { fields, invalid } = validateFields(input);
       if (invalid.length) return { ok: false, error: { code: 'INVALID_FIELDS', fields: invalid } };
       const resolved = await findByBarcode(barcode);
-      if (resolved === undefined) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
+      if (resolved === undefined || resolved?.incomplete) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
 
       return store.update<RegisterShipmentResult>((state) => {
         const registered = state.registeredShipments ?? [];
@@ -201,8 +205,8 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     },
 
     async saveShipmentData(command) {
-      const resolved = await resolveShipment(providers, (provider) => provider.findById(command.shipmentId))
-        .catch(() => undefined);
+      const resolved = await findById(command.shipmentId);
+      if (resolved === undefined || resolved?.incomplete) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
       const { fields, invalid } = validateFields(command.verified);
       const invalidFields: (keyof EditableShipmentFields | 'storageEndsAt')[] = [...invalid];
       const confirmation = command.confirmation;
@@ -215,21 +219,24 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
         const base = placementShipment(confirmed, resolved ?? null)
           ?? state.registeredShipments?.find(({ id }) => id === command.shipmentId);
         if (!base) {
-          return { result: { ok: false, error: resolved === undefined
-            ? { code: 'SOURCE_UNAVAILABLE' }
-            : { code: 'SHIPMENT_NOT_FOUND', shipmentId: command.shipmentId } } };
+          return { result: { ok: false, error: { code: 'SHIPMENT_NOT_FOUND', shipmentId: command.shipmentId } } };
         }
         if (base.revision !== command.shipmentRevision) {
           return { result: { ok: false, error: { code: 'STATE_CHANGED', entity: 'shipment' } } };
         }
+        const placement = state.placements.find(({ shipmentId }) => shipmentId === base.id);
+        if (placement && (fields.weightGrams !== base.fields.weightGrams || fields.kind !== base.fields.kind
+          || fields.destinationPostalCode !== base.fields.destinationPostalCode)) {
+          return { result: { ok: false, error: { code: 'ALREADY_PLACED', placement } } };
+        }
+        const operatorConfirmation = confirmation === undefined ? base.operatorConfirmation
+          : confirmation === null ? undefined : { ...confirmation, confirmedAt: new Date(now()).toISOString() };
         const shipment: ShipmentCard = {
           ...base,
           fields,
-          type: confirmation?.type ?? base.type,
+          type: operatorConfirmation?.type ?? resolved?.shipment.type ?? (base.manualRegistration ? 'unverified' : base.type),
           revision: base.revision + 1,
-          operatorConfirmation: confirmation
-            ? { ...confirmation, confirmedAt: new Date(now()).toISOString() }
-            : base.operatorConfirmation,
+          operatorConfirmation,
         };
         return {
           result: { ok: true, value: { shipment } },
@@ -244,8 +251,9 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     async preparePlacement(command) {
       const [state, resolved] = await Promise.all([
         store.read(),
-        resolveShipment(providers, (provider) => provider.findById(command.shipmentId)),
+        findById(command.shipmentId),
       ]);
+      if (resolved === undefined || resolved?.incomplete) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
       const input = validatePlacement(state, resolved, command);
       if ('code' in input) return { ok: false, error: input };
 
@@ -263,7 +271,8 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     },
 
     async confirmPlacement(command) {
-      const resolved = await resolveShipment(providers, (provider) => provider.findById(command.shipmentId));
+      const resolved = await findById(command.shipmentId);
+      if (resolved === undefined || resolved?.incomplete) return { ok: false, error: { code: 'SOURCE_UNAVAILABLE' } };
 
       return store.update<ConfirmPlacementResult>((state) => {
         const input = validatePlacement(state, resolved, command);

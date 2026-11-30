@@ -1527,7 +1527,13 @@ button.icon-button svg {
 
   @page manifest-sheet {
     size: A4 portrait;
-    margin: 0;
+    margin: 0 0 8mm;
+
+    @bottom-right {
+      content: counter(page) '/' counter(pages);
+      padding-right: 12mm;
+      font: 10px Arial, sans-serif;
+    }
   }
 
   :root[data-theme],
@@ -1607,13 +1613,8 @@ button.icon-button svg {
     color: #000;
   }
 
-  /* Номер страницы в правом нижнем углу, как в образце; комплект демо одностраничный (1/1). */
   .print-document .manifest-footer {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 0 12mm 4mm;
+    break-inside: avoid;
     color: #000;
   }
 
