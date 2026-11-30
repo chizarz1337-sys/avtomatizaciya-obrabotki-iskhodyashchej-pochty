@@ -1,5 +1,6 @@
 /*
- * Оформление рабочего места собрано по common/BRANDBOOK.md.
+ * Оформление рабочего места по брендбуку Почты России (Post Digital), см. common/BRANDBOOK.md.
+ * Палитра Post Digital Blue/Sky/Black, Craft и Metal; гротеск Helvetica.
  * Светлая и тёмная темы используют одну структуру токенов, поэтому компоненты
  * не задают собственные цвета. Печатные формы остаются на белой бумаге.
  */
@@ -7,45 +8,45 @@
 :root {
   color-scheme: light;
 
-  /* Поверхности */
-  --page: #edf0f3;
+  /* Поверхности: Cold Metal — фон страницы, белая панель, Warm Metal — вложенные строки */
+  --page: #f6f7f9;
   --surface: #ffffff;
-  --surface-2: #f5f7f9;
-  --surface-3: #e6ebf0;
+  --surface-2: #f6f7f9;
+  --surface-3: #e1e0e2;
 
-  /* Текст и линии */
-  --text: #1b2633;
-  --muted: #526170;
-  --line: #687785;
-  --line-soft: #ccd5dd;
-  --focus: #0055a5;
+  /* Текст и линии: Post Digital Black и Digital Metal Dark */
+  --text: #2b2d34;
+  --muted: #504f55;
+  --line: #504f55;
+  --line-soft: #e1e0e2;
+  --focus: #1928dc;
 
-  /* Основное действие и ссылки */
-  --action: #0055a5;
-  --action-hover: #00427f;
+  /* Основное действие и ссылки: Post Digital Blue */
+  --action: #1928dc;
+  --action-hover: #121ea6;
   --action-text: #ffffff;
-  --link: #0055a5;
-  --link-hover: #003d73;
+  --link: #1928dc;
+  --link-hover: #121ea6;
 
-  /* Информационный блок и сканирование */
-  --info-bg: #d7ebff;
-  --info-text: #003d73;
-  --info-line: #9ec8ee;
+  /* Информационный блок: нейтральная поверхность с линией Post Digital Sky */
+  --info-bg: #f6f7f9;
+  --info-text: #2b2d34;
+  --info-line: #86bbff;
 
-  /* Семантика состояний */
+  /* Семантика состояний: ошибка красная, предупреждение в тонах Craft, успех в синей гамме */
   --danger: #a52020;
   --danger-bg: #fbeae8;
   --danger-line: #e7b9b4;
-  --warning: #785000;
-  --warning-bg: #fff4d9;
-  --warning-line: #e8cf96;
-  --success: #17633a;
-  --success-bg: #e4f4ea;
-  --success-line: #a8d5ba;
+  --warning: #6b5e45;
+  --warning-bg: #fcf9f0;
+  --warning-line: #c5baa6;
+  --success: #121ea6;
+  --success-bg: #eaf2ff;
+  --success-line: #86bbff;
 
   /* Отметка демо в шапке */
   --topbar: #ffffff;
-  --topbar-line: #ccd5dd;
+  --topbar-line: #e1e0e2;
 
   /* Сетка */
   --space-1: 4px;
@@ -54,14 +55,14 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --radius-control: 4px;
-  --radius-panel: 6px;
-  --control-height: 38px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --control-height: 40px;
   --content-width: 1440px;
 
   color: var(--text);
   background: var(--page);
-  font-family: Arial, "Noto Sans", "Liberation Sans", sans-serif;
+  font-family: "Helvetica Neue", Helvetica, Arial, "Noto Sans", "Liberation Sans", sans-serif;
   font-size: 14px;
   line-height: 1.45;
   font-synthesis: none;
@@ -216,19 +217,23 @@ a:hover {
   color: var(--text);
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-control);
-  background: var(--action);
-  color: var(--action-text);
+.brand-logo {
+  display: block;
+  width: auto;
+  height: 34px;
 }
 
-.brand-mark svg {
-  width: 16px;
-  height: 16px;
+.brand-name {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* В тёмной теме логотип остаётся на белой подложке: брендбук разрешает только белый фон. */
+:root[data-theme="dark"] .brand-logo {
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #ffffff;
 }
 
 .main-nav {
@@ -277,6 +282,9 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--surface-2);
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
@@ -319,8 +327,8 @@ a:hover {
 
 .theme-selector button[aria-pressed="true"],
 .theme-selector button[aria-pressed="true"]:hover {
-  background: var(--info-bg);
-  color: var(--info-text);
+  background: var(--success-bg);
+  color: var(--success);
 }
 
 .theme-selector svg {
@@ -338,20 +346,6 @@ main {
 
 .page-head {
   margin-bottom: var(--space-4);
-}
-
-.breadcrumbs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: var(--space-1);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.breadcrumbs [aria-current="page"] {
-  color: var(--text);
-  font-weight: 600;
 }
 
 .page-lead {
@@ -376,9 +370,9 @@ main {
 
 .panel {
   min-width: 0;
-  padding: var(--space-4);
+  padding: var(--space-5);
   background: var(--surface);
-  border: 1px solid var(--line-soft);
+  border: 0;
   border-radius: var(--radius-panel);
 }
 
@@ -401,17 +395,9 @@ main {
   overflow-wrap: anywhere;
 }
 
-/* Поле ШИ выделено информационным фоном, как подсказка в руководстве */
+/* Поле ШИ — главное действие экрана: без подложки и пояснительного абзаца */
 .scan-form {
   margin-top: var(--space-4);
-  padding: var(--space-4);
-  background: var(--info-bg);
-  border: 1px solid var(--info-line);
-  border-radius: var(--radius-panel);
-}
-
-.scan-form label {
-  color: var(--info-text);
 }
 
 .scan-row {
@@ -422,7 +408,7 @@ main {
 }
 
 .scan-row input {
-  height: 40px;
+  height: 44px;
   font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", monospace;
   font-size: 16px;
   letter-spacing: 0.02em;
@@ -430,12 +416,6 @@ main {
 
 .scan-row button {
   min-width: 96px;
-}
-
-.scan-hint {
-  margin-top: var(--space-2);
-  color: var(--info-text);
-  font-size: 13px;
 }
 
 /* Элементы управления */
@@ -464,7 +444,7 @@ button:hover:not(:disabled) {
 
 button.secondary {
   background: var(--surface-2);
-  border-color: var(--line);
+  border-color: var(--line-soft);
   color: var(--link);
 }
 
@@ -476,9 +456,9 @@ button.secondary:hover:not(:disabled) {
 
 button[aria-pressed="true"],
 button[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--info-bg);
+  background: var(--success-bg);
   border-color: var(--action);
-  color: var(--info-text);
+  color: var(--success);
 }
 
 button:disabled {
@@ -608,7 +588,7 @@ legend {
 /* Сообщения и подсказки */
 .notice {
   margin-top: var(--space-4);
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line-soft);
   border-left: 3px solid var(--line);
   border-radius: var(--radius-control);
@@ -643,7 +623,7 @@ legend {
 .notice.info {
   background: var(--info-bg);
   border-color: var(--info-line);
-  border-left-color: var(--info-text);
+  border-left-color: var(--info-line);
   color: var(--info-text);
 }
 
@@ -657,6 +637,23 @@ legend {
 .muted {
   color: var(--muted);
   font-size: 13px;
+}
+
+/* Короткие метки вместо пояснительных абзацев: данные видны, подробности — в «Открыть данные» */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+.chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .barcode {
@@ -728,7 +725,7 @@ legend {
 .shipment-summary {
   padding: var(--space-4);
   background: var(--surface-2);
-  border: 1px solid var(--line-soft);
+  border: 0;
   border-radius: var(--radius-panel);
 }
 
@@ -738,12 +735,6 @@ legend {
   align-items: baseline;
   justify-content: space-between;
   gap: 2px var(--space-3);
-}
-
-.shipment-meta {
-  display: grid;
-  gap: 2px;
-  margin-top: var(--space-2);
 }
 
 .shipment-summary .notice {
@@ -801,7 +792,7 @@ legend {
 .container-card {
   padding: var(--space-4);
   background: var(--surface-2);
-  border: 1px solid var(--line-soft);
+  border: 0;
   border-radius: var(--radius-panel);
 }
 
@@ -1016,11 +1007,11 @@ details > form p + label {
   background: #ffffff;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-control);
-  color: #1b2633;
+  color: #2b2d34;
 }
 
 .print-document h3 {
-  color: #1b2633;
+  color: #2b2d34;
   font-size: 18px;
 }
 
@@ -1034,7 +1025,7 @@ details > form p + label {
 .print-document th,
 .print-document td {
   padding: 5px;
-  border: 1px solid #687785;
+  border: 1px solid #504f55;
   text-align: left;
 }
 
@@ -1153,7 +1144,7 @@ details > form p + label {
 
 .manifest-footer {
   margin-top: var(--space-3);
-  color: #526170;
+  color: #504f55;
   font-size: 12px;
 }
 

@@ -21,22 +21,17 @@ export function ShipmentCardDetails({ card, draftPostalCode }: { card: Card; dra
     <div className="shipment-summary-head">
       <h3>{typeLabels[shipment.type]} отправление</h3>
     </div>
-    <div className="shipment-meta">
-      <p className="muted">Источники: {shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</p>
-      {shipment.dataset === 'synthetic-import' && (
-        <p className="muted">Источник данных: синтетический набор для демо.</p>
-      )}
+    <div className="chip-row">
+      <span className="chip">{shipment.sources.map((source) => sourceLabels[source]).join(' · ')}</span>
+      {shipment.dataset === 'synthetic-import' && <span className="chip">демо-данные</span>}
       {storageEndsAt && shipment.type === 'accepted' && (
-        <p className="muted">Окончание хранения по данным источника: {sourceTime(storageEndsAt)}</p>
+        <span className="chip">хранение до {sourceTime(storageEndsAt)}</span>
       )}
-      {incomingOperation && <p className="muted">
-        Входящая почта: {incomingOperation.type === 'forwarded'
-          ? `досыл на индекс ${incomingOperation.destinationPostalCode}` : 'возврат'}
-        {' · '}{sourceTime(incomingOperation.occurredAt)}
-      </p>}
-      {manualRegistration && <p className="muted">
-        Ручная регистрация подтверждена {sourceTime(manualRegistration.confirmedAt)}
-      </p>}
+      {incomingOperation && <span className="chip">
+        {incomingOperation.type === 'forwarded'
+          ? `досыл → ${incomingOperation.destinationPostalCode}` : 'возврат'}
+      </span>}
+      {manualRegistration && <span className="chip">ручная регистрация</span>}
     </div>
     {showIssue && <p className="notice info" role="status">{shipmentError(preparationIssue)}</p>}
     {conflicts.length > 0 && (

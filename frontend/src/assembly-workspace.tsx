@@ -18,6 +18,7 @@ import { ShipmentCardDetails } from './shipment-card-details.tsx';
 import { ShipmentDataDialog } from './shipment-data-dialog.tsx';
 import { deriveShipmentStatus, shipmentSteps } from './shipment-status.ts';
 import { ThemeSelector } from './theme-selector.tsx';
+import { PostLogo } from './post-logo.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment, shipmentGroup } from './container-controls.tsx';
 
@@ -400,13 +401,8 @@ export function AssemblyWorkspace() {
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
       <header className="topbar"><div className="topbar-inner">
         <a className="brand" href="#main-content" aria-label="Исходящая почта — к содержимому">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-              strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" />
-            </svg>
-          </span>
-          Исходящая почта
+          <PostLogo />
+          <span className="brand-name">Исходящая почта</span>
         </a>
         <nav className="main-nav" aria-label="Разделы рабочего места">
           {([
@@ -425,10 +421,6 @@ export function AssemblyWorkspace() {
       </div></header>
       <main id="main-content">
         <div className="page-head">
-          <nav className="breadcrumbs" aria-label="Путь">
-            <span>Рабочее место</span><span aria-hidden="true">/</span>
-            <span aria-current="page">{screenTitles[activeScreen]}</span>
-          </nav>
           <h1>{screenTitles[activeScreen]}</h1>
         </div>
         <div id="screen-assembly" className="workspace" hidden={activeScreen !== 'assembly'}>
@@ -452,7 +444,6 @@ export function AssemblyWorkspace() {
                   }} />
                 <button disabled={scanLocked}>Найти</button>
               </div>
-              <p className="scan-hint">Наведите сканер или введите номер вручную и нажмите Enter.</p>
             </form>
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
             {busy === 'prepare' && <p role="status">Подбираем ёмкость…</p>}

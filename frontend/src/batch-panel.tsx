@@ -28,11 +28,10 @@ export function BatchPanel({ view, refresh, disabled, notice, service, run, onOp
       {view.kind === 'error' && <p className="notice error" role="alert">{view.message}</p>}
       {view.kind === 'ready' && (
         <>
-          <p className="muted">{view.batch.id} · {view.batch.status === 'open' ? 'Открыта' : 'Закрыта'}</p>
           {(() => {
             const flow = deriveBatchFlow(view.batch);
             return <>
-              <p className="muted">{flow.summary}</p>
+              <p className="muted">{view.batch.id} · {view.batch.status === 'open' ? 'Открыта' : 'Закрыта'} · {flow.summary}</p>
               <p className="status-flow" role="status"><span className="status-hint">{flow.hint}</span></p>
             </>;
           })()}
@@ -46,12 +45,14 @@ export function BatchPanel({ view, refresh, disabled, notice, service, run, onOp
                   <span className="status">{container.status === 'open' ? 'Открыта' : 'Закрыта'}</span>
                 </div>
                 <p className="barcode muted">{container.id}</p>
-                <p className="muted">
-                  {demoContainerModels.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Модель не указана'}
-                  {' · '}{container.allowedGroups.join(', ')}
+                <p className="chip-row">
+                  <span className="chip">
+                    {demoContainerModels.find(({ id }) => id === container.modelId)?.name ?? container.modelId ?? 'Модель не указана'}
+                  </span>
+                  <span className="chip">{container.allowedGroups.join(', ')}</span>
+                  {container.sealNumber && <span className="chip">пломба {container.sealNumber}</span>}
+                  {container.tareNumber && <span className="chip">тара {container.tareNumber}</span>}
                 </p>
-                {container.sealNumber && <p className="muted">Пломба: {container.sealNumber}</p>}
-                {container.tareNumber && <p className="muted">Номер тары: {container.tareNumber}</p>}
                 <div className="mass-row">
                   <span>{formatMass(container.grossWeightGrams)} / {formatMass(container.maxGrossWeightGrams)}</span>
                   <strong>{formatPercent(container.fillPercent)}</strong>
