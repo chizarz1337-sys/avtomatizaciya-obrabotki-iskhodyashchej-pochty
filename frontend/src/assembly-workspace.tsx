@@ -18,6 +18,7 @@ import { ShipmentCardDetails } from './shipment-card-details.tsx';
 import { ShipmentDataDialog } from './shipment-data-dialog.tsx';
 import { deriveShipmentStatus, shipmentSteps } from './shipment-status.ts';
 import { ThemeSelector } from './theme-selector.tsx';
+import { createScannerInput } from './scanner-input.ts';
 import { PostLogo } from './post-logo.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment, shipmentGroup } from './container-controls.tsx';
@@ -89,6 +90,8 @@ export function AssemblyWorkspace() {
   const [archivePrintRevision, setArchivePrintRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
   const scanInput = useRef<HTMLInputElement>(null);
+  const globalScanner = useRef(createScannerInput());
+  const scanOrigin = useRef<{ target: EventTarget | null; value?: string; start?: number | null; end?: number | null } | undefined>(undefined);
   const fields = useRef<Partial<Record<keyof EditableShipmentFields, HTMLInputElement>>>({});
   const dataButton = useRef<HTMLButtonElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -426,6 +429,55 @@ export function AssemblyWorkspace() {
   const shipmentStatus = card && deriveShipmentStatus({
     card, batch: batch.kind === 'ready' ? batch.batch : undefined, offerOpen: Boolean(offer),
   });
+
+  const findShipmentRef = useRef(findShipment);
+  findShipmentRef.current = findShipment;
+  useEffect(() => {
+    globalScanner.current.reset();
+    scanOrigin.current = undefined;
+    if (!scannerEnabled || activeScreen === 'assembly' || busy !== undefined || dataOpen || registrationOpen) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      const input = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ? target : undefined;
+      // Avoid changing controls that cannot safely restore their previous value.
+      if (event.isComposing || (target instanceof HTMLElement && target.isContentEditable)
+        || (input instanceof HTMLInputElement && ['password', 'file', 'hidden'].includes(input.type))) {
+        globalScanner.current.reset();
+        scanOrigin.current = undefined;
+        return;
+      }
+      if (scanOrigin.current && scanOrigin.current.target !== target) {
+        globalScanner.current.reset();
+        scanOrigin.current = undefined;
+      }
+      const result = globalScanner.current.feed({
+        key: event.key, time: event.timeStamp,
+        modified: event.ctrlKey || event.altKey || event.metaKey,
+      });
+      if (result.started) scanOrigin.current = {
+        target, value: input?.value,
+        start: input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement ? input.selectionStart : null,
+        end: input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement ? input.selectionEnd : null,
+      };
+      if (!result.scan) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const previous = scanOrigin.current;
+      scanOrigin.current = undefined;
+      if (input && previous?.target === input && previous.value !== undefined) {
+        const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype
+          : input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, previous.value);
+        input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+        if (!(input instanceof HTMLSelectElement) && previous.start != null && previous.end != null) input.setSelectionRange(previous.start, previous.end);
+      }
+      setActiveScreen('assembly');
+      void findShipmentRef.current(result.scan);
+    }
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeScreen, scannerEnabled, busy, dataOpen, registrationOpen]);
 
   return (
     <>
