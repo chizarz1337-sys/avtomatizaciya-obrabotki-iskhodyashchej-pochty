@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { createBrowserDemoAssemblyService } from '../../backend/demo-assembly.ts';
 import type {
   ConfirmPlacementCommand, ContainerOperationResult, ContainerSummary, EditableShipmentFields,
-  LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PlacementError, PreparePlacementCommand,
+  LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PlacementError, PlacementPreassignment, PreparePlacementCommand,
 } from '../../common/assembly.ts';
 import { fitsDirectionAndGroup, projectContainerGross } from '../../backend/container-placement-rules.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
@@ -89,6 +89,7 @@ export function AssemblyWorkspace() {
   const [archiveRevision, setArchiveRevision] = useState(0);
   const [archivePrintRevision, setArchivePrintRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
+  const [preassignments, setPreassignments] = useState<readonly PlacementPreassignment[]>([]);
   const scanInput = useRef<HTMLInputElement>(null);
   const globalScanner = useRef(createScannerInput());
   const scanOrigin = useRef<{ target: EventTarget | null; value?: string; start?: number | null; end?: number | null } | undefined>(undefined);
@@ -105,13 +106,20 @@ export function AssemblyWorkspace() {
     setBatch((current) => (current.kind === 'ready' ? current : { kind: 'loading' }));
     setBatchRefreshing(true);
     try {
-      const result = await service.getBatch(batchQuery);
+      const [result, planned] = await Promise.all([
+        service.getBatch(batchQuery),
+        service.getPreassignments(batchQuery).catch(() => []),
+      ]);
       if (id !== batchRequestId.current) return;
+      setPreassignments(result.ok ? planned : []);
       setBatch(result.ok
         ? { kind: 'ready', batch: result.value }
         : { kind: 'error', message: 'Рабочая партия не найдена. Обновите список.' });
     } catch {
-      if (id === batchRequestId.current) setBatch({ kind: 'error', message: storageError });
+      if (id === batchRequestId.current) {
+        setBatch({ kind: 'error', message: storageError });
+        setPreassignments([]);
+      }
     } finally {
       if (id === batchRequestId.current) setBatchRefreshing(false);
     }
@@ -279,7 +287,10 @@ export function AssemblyWorkspace() {
   }
 
   async function propose(command: PreparePlacementCommand, id: number, currentCard: Card | undefined, focusResult = true) {
-    const result = await service.preparePlacement(command);
+    const preferredContainerId = currentCard && preassignments.find(
+      (item) => item.barcode === currentCard.shipment.barcode,
+    )?.containerId;
+    const result = await service.preparePlacement({ ...command, preferredContainerId });
     if (id !== requestId.current) return false;
     setOverflow(undefined);
     if (!result.ok) {
@@ -545,6 +556,20 @@ export function AssemblyWorkspace() {
                 <button disabled={scanLocked}>Найти</button>
               </div>
             </form>
+            {preassignments.length > 0 && (
+              <details className="container-controls" open>
+                <summary>Предварительное назначение ({preassignments.length})</summary>
+                <ul>
+                  {preassignments.map(({ barcode: plannedBarcode, containerId }) => (
+                    <li key={plannedBarcode}>
+                      <span className="barcode">{plannedBarcode}</span>
+                      {' → '}{containerId ? <span className="barcode">{containerId}</span> : 'нет подходящей открытой ёмкости'}
+                    </li>
+                  ))}
+                </ul>
+                <p className="muted">Ёмкость проверяется после поиска по ШИ.</p>
+              </details>
+            )}
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
             {busy === 'prepare' && <p role="status">Подбираем ёмкость…</p>}
             {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
