@@ -498,8 +498,8 @@ export function AssemblyWorkspace() {
           ))}
         </nav>
         <div className="topbar-tools">
-          <span className="demo-label" title="Демо работает на вымышленных данных; реальные файлы не публикуются">
-            <span className="demo-dot" aria-hidden="true" />Демо · вымышленные данные</span>
+          <span className="demo-label" title="Демо работает на синтетических данных; реальные файлы не публикуются">
+            <span className="demo-dot" aria-hidden="true" />Демо · синтетические данные</span>
           <button type="button" className="scanner-toggle" aria-label="Режим сканера"
             aria-pressed={scannerEnabled} title={scannerEnabled ? 'Сканер включён' : 'Сканер выключен'}
             onClick={() => {
