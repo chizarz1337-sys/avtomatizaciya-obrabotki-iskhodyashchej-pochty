@@ -682,7 +682,7 @@ export function AssemblyWorkspace() {
             onOpen={openContainer} />
         </div>
         <div id="screen-documents" className="screen-documents" hidden={activeScreen !== 'documents'}>
-        {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
+        {batch.kind === 'ready' && <DocumentsPanel batch={batch.batch} active={activeScreen === 'documents'} service={service}
           archivePrintRevision={archivePrintRevision}
           routeEdits={routeEdits} onRouteEdit={(routeId, edited) => {
             setRouteEdits((current) => {
