@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { createBrowserDemoAssemblyService } from '../../backend/demo-assembly.ts';
 import type {
   ConfirmPlacementCommand, ContainerOperationResult, ContainerSummary, EditableShipmentFields,
-  LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PlacementError, PreparePlacementCommand,
+  LookupShipmentResult, OpenContainerCommand, OperatorConfirmation, PlacementError, PlacementPreassignment, PreparePlacementCommand,
 } from '../../common/assembly.ts';
 import { fitsDirectionAndGroup, projectContainerGross } from '../../backend/container-placement-rules.ts';
 import { demoAssembly } from '../../common/assembly.fixtures.ts';
@@ -18,6 +18,7 @@ import { ShipmentCardDetails } from './shipment-card-details.tsx';
 import { ShipmentDataDialog } from './shipment-data-dialog.tsx';
 import { deriveShipmentStatus, shipmentSteps } from './shipment-status.ts';
 import { ThemeSelector } from './theme-selector.tsx';
+import { createScannerInput } from './scanner-input.ts';
 import { PostLogo } from './post-logo.tsx';
 import type { BatchView } from './batch-panel.tsx';
 import { containerError, modelOptionLabel, openingsForShipment, shipmentGroup } from './container-controls.tsx';
@@ -88,7 +89,10 @@ export function AssemblyWorkspace() {
   const [archiveRevision, setArchiveRevision] = useState(0);
   const [archivePrintRevision, setArchivePrintRevision] = useState(0);
   const [batch, setBatch] = useState<BatchView>({ kind: 'loading' });
+  const [preassignments, setPreassignments] = useState<readonly PlacementPreassignment[]>([]);
   const scanInput = useRef<HTMLInputElement>(null);
+  const globalScanner = useRef(createScannerInput());
+  const scanOrigin = useRef<{ target: EventTarget | null; value?: string; start?: number | null; end?: number | null } | undefined>(undefined);
   const fields = useRef<Partial<Record<keyof EditableShipmentFields, HTMLInputElement>>>({});
   const dataButton = useRef<HTMLButtonElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -102,13 +106,20 @@ export function AssemblyWorkspace() {
     setBatch((current) => (current.kind === 'ready' ? current : { kind: 'loading' }));
     setBatchRefreshing(true);
     try {
-      const result = await service.getBatch(batchQuery);
+      const [result, planned] = await Promise.all([
+        service.getBatch(batchQuery),
+        service.getPreassignments(batchQuery).catch(() => []),
+      ]);
       if (id !== batchRequestId.current) return;
+      setPreassignments(result.ok ? planned : []);
       setBatch(result.ok
         ? { kind: 'ready', batch: result.value }
         : { kind: 'error', message: 'Рабочая партия не найдена. Обновите список.' });
     } catch {
-      if (id === batchRequestId.current) setBatch({ kind: 'error', message: storageError });
+      if (id === batchRequestId.current) {
+        setBatch({ kind: 'error', message: storageError });
+        setPreassignments([]);
+      }
     } finally {
       if (id === batchRequestId.current) setBatchRefreshing(false);
     }
@@ -276,7 +287,10 @@ export function AssemblyWorkspace() {
   }
 
   async function propose(command: PreparePlacementCommand, id: number, currentCard: Card | undefined, focusResult = true) {
-    const result = await service.preparePlacement(command);
+    const preferredContainerId = currentCard && preassignments.find(
+      (item) => item.barcode === currentCard.shipment.barcode,
+    )?.containerId;
+    const result = await service.preparePlacement({ ...command, preferredContainerId });
     if (id !== requestId.current) return false;
     setOverflow(undefined);
     if (!result.ok) {
@@ -427,6 +441,55 @@ export function AssemblyWorkspace() {
     card, batch: batch.kind === 'ready' ? batch.batch : undefined, offerOpen: Boolean(offer),
   });
 
+  const findShipmentRef = useRef(findShipment);
+  findShipmentRef.current = findShipment;
+  useEffect(() => {
+    globalScanner.current.reset();
+    scanOrigin.current = undefined;
+    if (!scannerEnabled || activeScreen === 'assembly' || busy !== undefined || dataOpen || registrationOpen) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      const input = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ? target : undefined;
+      // Avoid changing controls that cannot safely restore their previous value.
+      if (event.isComposing || (target instanceof HTMLElement && target.isContentEditable)
+        || (input instanceof HTMLInputElement && ['password', 'file', 'hidden'].includes(input.type))) {
+        globalScanner.current.reset();
+        scanOrigin.current = undefined;
+        return;
+      }
+      if (scanOrigin.current && scanOrigin.current.target !== target) {
+        globalScanner.current.reset();
+        scanOrigin.current = undefined;
+      }
+      const result = globalScanner.current.feed({
+        key: event.key, time: event.timeStamp,
+        modified: event.ctrlKey || event.altKey || event.metaKey,
+      });
+      if (result.started) scanOrigin.current = {
+        target, value: input?.value,
+        start: input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement ? input.selectionStart : null,
+        end: input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement ? input.selectionEnd : null,
+      };
+      if (!result.scan) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const previous = scanOrigin.current;
+      scanOrigin.current = undefined;
+      if (input && previous?.target === input && previous.value !== undefined) {
+        const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype
+          : input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, previous.value);
+        input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+        if (!(input instanceof HTMLSelectElement) && previous.start != null && previous.end != null) input.setSelectionRange(previous.start, previous.end);
+      }
+      setActiveScreen('assembly');
+      void findShipmentRef.current(result.scan);
+    }
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeScreen, scannerEnabled, busy, dataOpen, registrationOpen]);
+
   return (
     <>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
@@ -446,8 +509,20 @@ export function AssemblyWorkspace() {
           ))}
         </nav>
         <div className="topbar-tools">
-          <span className="demo-label" title="Демо работает на вымышленных данных; реальные файлы не публикуются">
-            <span className="demo-dot" aria-hidden="true" />Демо · вымышленные данные</span>
+          <span className="demo-label" title="Демо работает на синтетических данных; реальные файлы не публикуются">
+            <span className="demo-dot" aria-hidden="true" />Демо · синтетические данные</span>
+          <button type="button" className="scanner-toggle" aria-label="Режим сканера"
+            aria-pressed={scannerEnabled} title={scannerEnabled ? 'Сканер включён' : 'Сканер выключен'}
+            onClick={() => {
+              setScannerEnabled((enabled) => !enabled);
+              if (activeScreen === 'assembly') scanInput.current?.focus({ preventScroll: true });
+            }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+              <path d="M7 9v6M10 9v6M13 9v6M16 9v6M18 9v6" />
+              {!scannerEnabled && <path d="M4 20 20 4" />}
+            </svg>
+          </button>
           <ThemeSelector />
         </div>
       </div></header>
@@ -457,17 +532,7 @@ export function AssemblyWorkspace() {
           <section className="panel intake" aria-labelledby="intake-title">
             <h2 id="intake-title">Отправление</h2>
             <form className="scan-form" noValidate onSubmit={(event) => { event.preventDefault(); void findShipment(barcode); }}>
-              <div className="scan-controls">
-                <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
-                <button type="button" className="secondary scan-toggle" aria-label="Режим сканера"
-                  aria-pressed={scannerEnabled} title="Сканер в режиме клавиатуры завершает ввод нажатием Enter"
-                  onClick={() => {
-                    setScannerEnabled((enabled) => !enabled);
-                    scanInput.current?.focus({ preventScroll: true });
-                  }}>
-                  {scannerEnabled ? 'Сканер включён' : 'Сканер выключен'}
-                </button>
-              </div>
+              <label htmlFor="barcode">Штриховой идентификатор (ШИ)</label>
               <div className="scan-row">
                 <input id="barcode" ref={scanInput} className="barcode" value={barcode} required
                   placeholder="I000000000001" title={scannerEnabled
@@ -491,6 +556,20 @@ export function AssemblyWorkspace() {
                 <button disabled={scanLocked}>Найти</button>
               </div>
             </form>
+            {preassignments.length > 0 && (
+              <details className="container-controls" open>
+                <summary>Предварительное назначение ({preassignments.length})</summary>
+                <ul>
+                  {preassignments.map(({ barcode: plannedBarcode, containerId }) => (
+                    <li key={plannedBarcode}>
+                      <span className="barcode">{plannedBarcode}</span>
+                      {' → '}{containerId ? <span className="barcode">{containerId}</span> : 'нет подходящей открытой ёмкости'}
+                    </li>
+                  ))}
+                </ul>
+                <p className="muted">Ёмкость проверяется после поиска по ШИ.</p>
+              </details>
+            )}
             {busy === 'lookup' && <p role="status">Ищем отправление…</p>}
             {busy === 'prepare' && <p role="status">Подбираем ёмкость…</p>}
             {notice && <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
@@ -603,7 +682,7 @@ export function AssemblyWorkspace() {
             onOpen={openContainer} />
         </div>
         <div id="screen-documents" className="screen-documents" hidden={activeScreen !== 'documents'}>
-        {batch.kind === 'ready' && <DocumentsPanel batchId={batch.batch.id} service={service}
+        {batch.kind === 'ready' && <DocumentsPanel batch={batch.batch} active={activeScreen === 'documents'} service={service}
           archivePrintRevision={archivePrintRevision}
           routeEdits={routeEdits} onRouteEdit={(routeId, edited) => {
             setRouteEdits((current) => {

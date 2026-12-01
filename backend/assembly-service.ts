@@ -23,6 +23,8 @@ import type { ShipmentProvider } from './shipment-sources.ts';
 import { isStorageDeadline, shipmentReadinessIssue } from './shipment-readiness.ts';
 import { normalizeKind } from './shipment-kinds.ts';
 import { fitsDirectionAndGroup, projectContainerGross } from './container-placement-rules.ts';
+import { readDispatchRemainder } from './dispatch-remainder.ts';
+import { assignPlannedPlacements } from './placement-preassignment.ts';
 
 interface AssemblyOptions {
   providers: readonly ShipmentProvider[];
@@ -149,6 +151,43 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
     ...createDispatchService(store, now, options.dispatchSettings ?? {
       models: options.containerModels ?? [], directionName: (id) => id, origin: 'ОПС',
     }),
+    async getPreassignments({ batchId }) {
+      const readPlan = options.dispatchSettings?.dispatchPlan;
+      const destinations = options.dispatchSettings?.manifest?.destinations;
+      if (!readPlan || !destinations) return [];
+      const state = await store.read();
+      if (!state.batches.some((batch) => batch.id === batchId && batch.status === 'open')) return [];
+      const routeForDirection = (directionId: string) => destinations.get(directionId)?.routeId;
+      let plan;
+      try { plan = readPlan(batchId); } catch { return []; }
+      if (plan?.status !== 'ready') return [];
+      const remainder = readDispatchRemainder(state, batchId, () => plan, routeForDirection);
+      if (remainder.status !== 'ready') return [];
+      const shipmentIds = new Map(plan.positions.filter(({ cancelled }) => !cancelled)
+        .map(({ id, shipmentId }) => [id, shipmentId]));
+      const placed = new Set(state.placements.map(({ shipmentId }) => shipmentId));
+      const confirmed = new Map(state.confirmedShipments.map((shipment) => [shipment.barcode, shipment]));
+      const positions = await Promise.all(remainder.items.filter(({ status }) => status === 'missing')
+        .map(async ({ id, barcode, routeId }) => {
+          const resolved = await findByBarcode(barcode);
+          if (!resolved || resolved.incomplete || resolved.conflicts.length) return [];
+          const shipment = placementShipment(confirmed.get(barcode), resolved);
+          if (!shipment || shipment.id !== shipmentIds.get(id)
+            || placed.has(shipment.id) || preparationIssue(shipment, resolved)) return [];
+          const { kind, destinationPostalCode, weightGrams } = shipment.fields;
+          if (!kind || !destinationPostalCode || weightGrams == null) return [];
+          const { fields, invalid, group } = validateFields({ kind, destinationPostalCode, weightGrams });
+          if (invalid.length || !group) return [];
+          const directionId = directionFor(fields.destinationPostalCode, fields.kind);
+          return directionId && routeForDirection(directionId) === routeId
+            ? [{ barcode, directionId, group, weightGrams }] : [];
+        }));
+      return assignPlannedPlacements(
+        state.containers.filter((container) => container.batchId === batchId && container.status === 'open'),
+        positions.flat(),
+      );
+    },
+
     async getBatch({ batchId }) {
       const state = await store.read();
       return readBatchSnapshot(state, batchId, async (shipmentId) => {
@@ -266,6 +305,14 @@ export function createAssemblyService(options: AssemblyOptions): AssemblyService
       const candidates = state.containers
         .filter((container) => isCompatible(container, command.batchId, input))
         .sort((left, right) => left.id.localeCompare(right.id));
+      const preferred = candidates.find(({ id }) => id === command.preferredContainerId);
+      const current = input.shipment.fields;
+      if (preferred && !resolved?.conflicts.length
+        && current.kind === input.fields.kind && current.destinationPostalCode === input.fields.destinationPostalCode
+        && current.weightGrams === input.fields.weightGrams) {
+        const projection = projectContainerGross(preferred, input.fields.weightGrams);
+        if (projection.fits) return { ok: true, value: { container: preferred, projectedGrossWeightGrams: projection.grossWeightGrams } };
+      }
       for (const container of candidates) {
         const projection = projectContainerGross(container, input.fields.weightGrams);
         if (projection.fits) return { ok: true, value: { container, projectedGrossWeightGrams: projection.grossWeightGrams } };

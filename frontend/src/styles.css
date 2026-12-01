@@ -67,12 +67,11 @@
   --radius-control: 8px;
   --radius-panel: 12px;
   --control-height: 40px;
-  --content-width: 1440px;
 
   color: var(--text);
   background: var(--page);
   font-family: "Golos Text", "Helvetica Neue", Helvetica, Arial, "Noto Sans", "Liberation Sans", sans-serif;
-  font-size: 14px;
+  font-size: 120%; /* Масштаб текста интерфейса в rem относительно настройки браузера. */
   line-height: 1.45;
   font-synthesis: none;
 }
@@ -129,6 +128,7 @@ html {
 }
 
 body {
+  font-size: 0.875rem;
   margin: 0;
   min-width: 320px;
   background: var(--page);
@@ -145,21 +145,21 @@ figure {
 }
 
 h1 {
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 h2 {
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
   font-weight: 700;
 }
 
 h3 {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 1rem;
+  line-height: 1.5rem;
   font-weight: 600;
 }
 
@@ -205,10 +205,8 @@ a:hover {
   align-items: center;
   gap: var(--space-5);
   width: 100%;
-  max-width: var(--content-width);
   min-height: 56px;
-  margin-inline: auto;
-  padding-inline: clamp(16px, 3vw, 24px);
+  padding-inline: var(--space-3);
 }
 
 .brand {
@@ -217,7 +215,7 @@ a:hover {
   gap: 10px;
   flex: none;
   color: var(--text);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
@@ -236,7 +234,7 @@ a:hover {
 
 .brand-name {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -264,7 +262,7 @@ a:hover {
   border-radius: 6px 6px 0 0;
   background: transparent;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -299,7 +297,7 @@ a:hover {
   border-radius: 6px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -349,12 +347,39 @@ a:hover {
   height: 16px;
 }
 
+.topbar-tools .scanner-toggle {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.topbar-tools .scanner-toggle:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-soft);
+  color: var(--text);
+}
+
+.topbar-tools .scanner-toggle[aria-pressed="true"],
+.topbar-tools .scanner-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.scanner-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* Рабочая область */
 main {
   width: 100%;
-  max-width: var(--content-width);
-  margin-inline: auto;
-  padding: var(--space-5) clamp(16px, 3vw, 24px) 48px;
+  padding: var(--space-5) var(--space-3) 48px;
 }
 
 .page-head {
@@ -364,7 +389,7 @@ main {
 .page-lead {
   margin-top: var(--space-1);
   color: var(--muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 #intake-title,
@@ -413,18 +438,6 @@ main {
   margin-top: var(--space-4);
 }
 
-.scan-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.scan-toggle {
-  font-size: 13px;
-}
-
 .scan-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -435,7 +448,7 @@ main {
 .scan-row input {
   height: 44px;
   font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", monospace;
-  font-size: 16px;
+  font-size: 1rem;
   letter-spacing: 0.02em;
 }
 
@@ -456,7 +469,7 @@ button {
   background: var(--action);
   color: var(--action-text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   text-align: center;
   cursor: pointer;
@@ -505,7 +518,7 @@ textarea {
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 input:hover:not(:disabled),
@@ -558,8 +571,8 @@ textarea {
 label {
   display: block;
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   font-weight: 600;
 }
 
@@ -576,8 +589,8 @@ label textarea {
   display: block;
   margin-top: var(--space-1);
   color: var(--danger);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   font-weight: 400;
 }
 
@@ -596,7 +609,7 @@ fieldset {
 legend {
   padding: 0;
   color: var(--text);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -644,7 +657,7 @@ legend {
   border-radius: var(--radius-control);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .notice ul {
@@ -705,7 +718,7 @@ details[open] > :not(summary) {
 
 .muted {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Короткие метки вместо пояснительных абзацев: данные видны, подробности — в «Открыть данные» */
@@ -721,8 +734,8 @@ details[open] > :not(summary) {
   border-radius: 6px;
   background: var(--surface-3);
   color: var(--muted);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .barcode {
@@ -739,7 +752,7 @@ details[open] > :not(summary) {
   align-items: center;
   gap: 6px;
   margin-top: var(--space-3);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .status-flow > span {
@@ -779,7 +792,7 @@ details[open] > :not(summary) {
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -830,7 +843,7 @@ details[open] > :not(summary) {
 
 .offer p {
   margin-block: var(--space-1) var(--space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .offer.notice {
@@ -872,7 +885,7 @@ details[open] > :not(summary) {
 }
 
 .container-card .barcode {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .mass-row {
@@ -881,7 +894,7 @@ details[open] > :not(summary) {
   justify-content: space-between;
   gap: var(--space-2);
   margin-top: var(--space-3);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -920,7 +933,7 @@ summary {
   width: fit-content;
   padding: 4px 0;
   color: var(--link);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
   list-style: none;
@@ -978,7 +991,7 @@ details > form p + label {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1043,7 +1056,7 @@ details > form p + label {
 
 .document-list > li > span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .dispatch-remainder .document-list li {
@@ -1082,12 +1095,14 @@ details > form p + label {
   border-radius: var(--radius-control);
   color: #2b2d34;
   /* Печатные формы — нейтральный гротеск как в образцах; Golos задан для цифровых носителей. */
+  font-size: 14px;
   font-family: Arial, "Noto Sans", "Liberation Sans", sans-serif;
 }
 
 .print-document h3 {
   color: #2b2d34;
   font-size: 18px;
+  line-height: 24px;
 }
 
 .print-document table {
@@ -1306,7 +1321,7 @@ details > form p + label {
   width: 100%;
   margin-block: var(--space-3);
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .screen-only th,
@@ -1319,7 +1334,7 @@ details > form p + label {
 
 .screen-only th {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -1419,8 +1434,8 @@ details > form p + label {
 }
 
 .modal-head h2 {
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
 }
 
 .modal-body {
@@ -1478,7 +1493,7 @@ button.icon-button svg {
 
 .route-form legend {
   padding-inline: 6px;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -1502,11 +1517,17 @@ button.icon-button svg {
   }
 
   .topbar-tools {
+    min-width: 0;
     gap: var(--space-3);
   }
 
   .demo-label {
-    font-size: 11px;
+    font-size: 0.6875rem;
+    white-space: normal;
+  }
+
+  .demo-dot {
+    flex: none;
   }
 
   main {
