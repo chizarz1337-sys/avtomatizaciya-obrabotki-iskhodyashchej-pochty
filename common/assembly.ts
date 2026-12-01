@@ -127,6 +127,12 @@ export interface PreparePlacementCommand {
   shipmentRevision: number;
   incomingOperation?: IncomingOperationReference;
   verified: EditableShipmentFields;
+  preferredContainerId?: string;
+}
+
+export interface PlacementPreassignment {
+  barcode: string;
+  containerId?: string;
 }
 
 export interface ConfirmPlacementCommand extends PreparePlacementCommand {
@@ -246,6 +252,7 @@ export type ConfirmPlacementResult = Result<
 >;
 
 export interface AssemblyService extends DispatchService {
+  getPreassignments(command: GetBatchCommand): Promise<readonly PlacementPreassignment[]>;
   openContainer(command: OpenContainerCommand): Promise<ContainerOperationResult>;
   movePlacement(command: MovePlacementCommand): Promise<ContainerOperationResult>;
   removePlacement(command: RemovePlacementCommand): Promise<ContainerOperationResult>;
