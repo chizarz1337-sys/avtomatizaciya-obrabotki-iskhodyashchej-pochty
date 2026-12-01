@@ -67,7 +67,6 @@
   --radius-control: 8px;
   --radius-panel: 12px;
   --control-height: 40px;
-  --content-width: 1440px;
 
   color: var(--text);
   background: var(--page);
@@ -205,10 +204,8 @@ a:hover {
   align-items: center;
   gap: var(--space-5);
   width: 100%;
-  max-width: var(--content-width);
   min-height: 56px;
-  margin-inline: auto;
-  padding-inline: clamp(16px, 3vw, 24px);
+  padding-inline: var(--space-3);
 }
 
 .brand {
@@ -381,9 +378,7 @@ a:hover {
 /* Рабочая область */
 main {
   width: 100%;
-  max-width: var(--content-width);
-  margin-inline: auto;
-  padding: var(--space-5) clamp(16px, 3vw, 24px) 48px;
+  padding: var(--space-5) var(--space-3) 48px;
 }
 
 .page-head {
@@ -1519,11 +1514,17 @@ button.icon-button svg {
   }
 
   .topbar-tools {
+    min-width: 0;
     gap: var(--space-3);
   }
 
   .demo-label {
     font-size: 11px;
+    white-space: normal;
+  }
+
+  .demo-dot {
+    flex: none;
   }
 
   main {
